@@ -210,3 +210,28 @@ This was released early to get outside contributors involved.
 ## License
 
 MIT — SideX is a port of [Visual Studio Code (Code - OSS)](https://github.com/microsoft/vscode), which is also MIT licensed. See [LICENSE](./LICENSE) for details.
+
+## Display language
+
+Choose **SideX → Configure Display Language…** or run **Configure Display
+Language** from the command palette. Select **日本語** or **English**, then
+confirm Reload. The same command is available from **SideX Settings →
+Preferences → Display Language**. The default is English.
+
+The Japanese catalog ships with the app and loads only when Japanese is
+selected. It covers matching VS Code workbench strings, including the editor,
+Explorer, search, Git, terminal, Settings and command palette, plus the macOS
+menu and selected SideX settings, chat controls and Markdown preview labels.
+Untranslated strings and ambiguous or changed source messages display in English.
+Optional extension interfaces and some SideX dialogs are still partly in English.
+
+The catalog uses the [Microsoft Japanese Language Pack](https://github.com/microsoft/vscode-loc/tree/fceed4cf4f54d4c1e2c9cab2816f947cc8149563/i18n/vscode-language-pack-ja)
+from commit `fceed4cf4f54d4c1e2c9cab2816f947cc8149563` (2026-03-31). The
+[MIT notice](public/nls/LICENSE-vscode-loc.md) ships next to the catalog.
+The source translation file's SHA-256 is
+`defb31fda11891b1a9d9c6e4218f496bba67e499cb390e8b1c65b30266582783`.
+To regenerate from that file with existing npm dependencies installed:
+
+```sh
+node --experimental-strip-types scripts/generate-ja-catalog.mjs /path/to/main.i18n.json
+```

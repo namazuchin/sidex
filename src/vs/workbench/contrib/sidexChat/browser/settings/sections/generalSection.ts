@@ -3,6 +3,7 @@
  *  Renders using VS Code settings-editor row structure for 1:1 parity.
  *--------------------------------------------------------------------------------------------*/
 
+import { localize } from '../../../../../../nls.js';
 import type { SettingsSection } from '../sidexSettingsPanel.js';
 import { createCustomDropdown } from '../sidexSettingsStyles.js';
 
@@ -38,7 +39,7 @@ export class GeneralSection implements SettingsSection {
 			await this._loadModelOptions();
 		}
 
-		this._createSectionTitle(container, 'General');
+		this._createSectionTitle(container, localize('general', 'General'));
 
 		const card = this._createCard(container);
 
@@ -48,12 +49,12 @@ export class GeneralSection implements SettingsSection {
 		// 2. Default Agent Mode
 		this._addSelectRow(
 			card,
-			'Default Agent Mode',
-			'Set the default agent capability when starting a new workspace task.',
+			localize('defaultAgent', 'Default Agent Mode'),
+			localize('defaultAgentDetail', 'Set the default agent capability when starting a new workspace task.'),
 			[
-				{ value: 'agent', label: 'Agent' },
-				{ value: 'plan', label: 'Plan' },
-				{ value: 'ask', label: 'Ask' }
+				{ value: 'agent', label: localize('agent', 'Agent') },
+				{ value: 'plan', label: localize('plan', 'Plan') },
+				{ value: 'ask', label: localize('ask', 'Ask') }
 			],
 			this._getSetting('defaultAgent', 'agent') as string,
 			'sidex.general.defaultAgent'
@@ -62,8 +63,8 @@ export class GeneralSection implements SettingsSection {
 		// 3. Auto Scroll
 		this._addToggleRow(
 			card,
-			'Auto scroll on message',
-			'Automatically scroll the conversation viewport down when a new message is received.',
+			localize('autoScroll', 'Auto scroll on message'),
+			localize('autoScrollDetail', 'Automatically scroll the conversation viewport down when a new message is received.'),
 			'sidex.general.autoScroll',
 			this._getSetting('autoScroll', true) as boolean
 		);
@@ -86,83 +87,90 @@ export class GeneralSection implements SettingsSection {
 	}
 
 	private _renderPreferences(container: HTMLElement): void {
-		this._createSectionTitle(container, 'Preferences');
+		this._createSectionTitle(container, localize('preferences', 'Preferences'));
 		const card = this._createCard(container);
 
-		const editorRow = this._createRow(card, 'Editor Settings', 'Customize editor appearance and behavior');
-		this._addButton(editorRow, 'Open', () => {
+		const languageRow = this._createRow(card,
+			localize('displayLanguage', 'Display Language'),
+			localize('displayLanguageDetail', 'Choose Japanese or English for the SideX interface.'));
+		this._addButton(languageRow, localize('open', 'Open'), () => {
+			window.dispatchEvent(new CustomEvent('sidex-native-menu', { detail: 'display_language' }));
+		});
+
+		const editorRow = this._createRow(card, localize('editorSettings', 'Editor Settings'), localize('editorSettingsDetail', 'Customize editor appearance and behavior'));
+		this._addButton(editorRow, localize('open', 'Open'), () => {
 			window.dispatchEvent(new CustomEvent('sidex-native-menu', { detail: 'settings' }));
 		});
 
-		const kbRow = this._createRow(card, 'Keyboard Shortcuts', 'Customize keybindings');
-		this._addButton(kbRow, 'Open', () => {
+		const kbRow = this._createRow(card, localize('shortcuts', 'Keyboard Shortcuts'), localize('shortcutsDetail', 'Customize keybindings'));
+		this._addButton(kbRow, localize('open', 'Open'), () => {
 			window.dispatchEvent(new CustomEvent('sidex-native-menu', { detail: 'keybindings' }));
 		});
 
-		const importRow = this._createRow(card, 'Import Settings from VS Code', 'Import your existing configuration');
-		this._addButton(importRow, 'Import', () => {
+		const importRow = this._createRow(card, localize('importSettings', 'Import Settings from VS Code'), localize('importDetail', 'Import your existing configuration'));
+		this._addButton(importRow, localize('import', 'Import'), () => {
 			this._showToast('Coming soon — VS Code settings import is not yet available.');
 		});
 
-		const resetRow = this._createRow(card, 'Reset Don\'t Ask Again Dialogs', 'Show previously dismissed dialogs');
-		this._addButton(resetRow, 'Show', () => {
+		const resetRow = this._createRow(card, localize('resetDialogs', 'Reset Don\'t Ask Again Dialogs'), localize('resetDetail', 'Show previously dismissed dialogs'));
+		this._addButton(resetRow, localize('show', 'Show'), () => {
 			if (this._invoke) {
 				this._invoke('settings_update', { key: 'sidex.general.dismissedDialogs', value: JSON.stringify({}), scope: 'user' }).then(() => {
-					this._showToast('All dialogs have been reset.');
+					this._showToast(localize('dialogsReset', 'All dialogs have been reset.'));
 				}).catch(() => {});
 			}
 		});
 	}
 
 	private _renderLayout(container: HTMLElement): void {
-		this._createSectionTitle(container, 'Layout');
+		this._createSectionTitle(container, localize('layout', 'Layout'));
 		const card = this._createCard(container);
 
-		this._addSelectRow(card, 'Window Layout', 'Choose default window arrangement',
-			['Editor', 'Agent'], this._getSetting('windowLayout', 'Editor') as string, 'sidex.general.windowLayout');
+		this._addSelectRow(card, localize('windowLayout', 'Window Layout'), localize('windowLayoutDetail', 'Choose default window arrangement'),
+			[{ value: 'Editor', label: localize('editorLayout', 'Editor') }, { value: 'Agent', label: localize('agent', 'Agent') }], this._getSetting('windowLayout', 'Editor') as string, 'sidex.general.windowLayout');
 
-		this._addSelectRow(card, 'Conversation Density', 'Adjust chat message spacing',
+		this._addSelectRow(card, localize('density', 'Conversation Density'), localize('densityDetail', 'Adjust chat message spacing'),
 			['Compact', 'Comfortable', 'Spacious'], this._getSetting('conversationDensity', 'Comfortable') as string, 'sidex.general.conversationDensity');
 
-		this._addToggleRow(card, 'Title Bar', 'Show the window title bar',
+		this._addToggleRow(card, localize('titleBar', 'Title Bar'), localize('titleBarDetail', 'Show the window title bar'),
 			'sidex.general.titleBar', this._getSetting('titleBar', true) as boolean);
 
-		this._addToggleRow(card, 'Status Bar', 'Show the status bar at the bottom',
+		this._addToggleRow(card, localize('statusBar', 'Status Bar'), localize('statusBarDetail', 'Show the status bar at the bottom'),
 			'sidex.general.statusBar', this._getSetting('statusBar', true) as boolean);
 
-		this._addSelectRow(card, 'Review Control Location', 'Where to show review controls',
+		this._addSelectRow(card, localize('reviewControls', 'Review Control Location'), localize('reviewControlsDetail', 'Where to show review controls'),
 			['Gutter', 'Toolbar', 'Both'], this._getSetting('reviewControlLocation', 'Gutter') as string, 'sidex.general.reviewControlLocation');
 
-		this._addToggleRow(card, 'Auto-hide editor when empty', 'Collapse editor panel if no tabs are open',
+		this._addToggleRow(card, localize('hideEmptyEditor', 'Auto-hide editor when empty'), localize('hideEmptyEditorDetail', 'Collapse editor panel if no tabs are open'),
 			'sidex.general.autoHideEditor', this._getSetting('autoHideEditor', false) as boolean);
 
-		const tabsRow = this._addToggleRow(card, 'Open chat as editor tabs', '',
+		const tabsRow = this._addToggleRow(card, localize('chatAsTabs', 'Open chat as editor tabs'), '',
 			'sidex.general.chatAsTabs', this._getSetting('chatAsTabs', false) as boolean);
 		const badge = document.createElement('span');
 		badge.className = 'sidex-settings-new-badge';
-		badge.textContent = 'NEW';
+		badge.textContent = localize('new', 'NEW');
 		tabsRow.querySelector('.sidex-settings-row-label')!.appendChild(badge);
 	}
 
 	private _renderNotifications(container: HTMLElement): void {
-		this._createSectionTitle(container, 'Notifications');
+		this._createSectionTitle(container, localize('notifications', 'Notifications'));
 		const card = this._createCard(container);
 
-		this._addToggleRow(card, 'System Notifications', 'Show OS-level notifications',
+		this._addToggleRow(card, localize('systemNotifications', 'System Notifications'), localize('systemNotificationsDetail', 'Show OS-level notifications'),
 			'sidex.general.systemNotifications', this._getSetting('systemNotifications', true) as boolean);
 
-		this._addToggleRow(card, 'Menu Bar Icon', 'Show icon in the system tray/menu bar',
+		this._addToggleRow(card, localize('menuBarIcon', 'Menu Bar Icon'), localize('menuBarIconDetail', 'Show icon in the system tray/menu bar'),
 			'sidex.general.menuBarIcon', this._getSetting('menuBarIcon', true) as boolean);
 
-		this._addToggleRow(card, 'Completion Sound', 'Play a sound when operations complete',
+		this._addToggleRow(card, localize('completionSound', 'Completion Sound'), localize('completionSoundDetail', 'Play a sound when operations complete'),
 			'sidex.general.completionSound', this._getSetting('completionSound', false) as boolean);
 	}
 
 	private _renderPrivacy(container: HTMLElement): void {
-		this._createSectionTitle(container, 'Privacy');
+		this._createSectionTitle(container, localize('privacy', 'Privacy'));
 		const card = this._createCard(container);
 		this._addToggleRow(card,
-			'Data Sharing',
+			localize('dataSharing', 'Data Sharing'),
 			'Help improve SideX by sharing anonymous usage data. No code or personal information is ever collected.',
 			'sidex.general.dataSharing', this._getSetting('dataSharing', true) as boolean);
 	}
@@ -196,8 +204,8 @@ export class GeneralSection implements SettingsSection {
 		if (this._modelOptions.length === 0) {
 			// Nothing to default to until the user adds a model — a dropdown
 			// with no real entries would look broken rather than empty.
-			const row = this._createRow(card, 'Default AI Model', 'Add a model in the Models section to set a default for new conversations.');
-			this._addButton(row, 'Configure Models', () => {
+			const row = this._createRow(card, localize('defaultModel', 'Default AI Model'), localize('addModelDetail', 'Add a model in the Models section to set a default for new conversations.'));
+			this._addButton(row, localize('configureModels', 'Configure Models'), () => {
 				window.dispatchEvent(new CustomEvent('sidex-settings-navigate', { detail: 'models' }));
 			});
 			return;
@@ -206,11 +214,11 @@ export class GeneralSection implements SettingsSection {
 		// A blank saved value means "no override" — represent that as its own
 		// option instead of silently defaulting the dropdown to whichever
 		// model happens to be first, which would look chosen without being saved.
-		const options: ModelOption[] = [{ value: '', label: 'No default (use first available)' }, ...this._modelOptions];
+		const options: ModelOption[] = [{ value: '', label: localize('noDefaultModel', 'No default (use first available)') }, ...this._modelOptions];
 		this._addSelectRow(
 			card,
-			'Default AI Model',
-			'Select which AI model new conversations will start with by default.',
+			localize('defaultModel', 'Default AI Model'),
+			localize('defaultModelDetail', 'Select which AI model new conversations will start with by default.'),
 			options,
 			this._getSetting('defaultModel', '') as string,
 			'sidex.general.defaultModel'

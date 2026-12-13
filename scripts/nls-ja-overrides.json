@@ -1,0 +1,322 @@
+{
+  "vs/workbench/contrib/sidexChat/browser/settings/sidexSettingsPanel": {
+    "general": [
+      "General",
+      "一般"
+    ],
+    "usage": [
+      "Usage",
+      "使用状況"
+    ],
+    "models": [
+      "Models",
+      "モデル"
+    ],
+    "customizations": [
+      "Customizations",
+      "カスタマイズ"
+    ],
+    "tools": [
+      "Tools & MCPs",
+      "ツールと MCP"
+    ],
+    "configuration": [
+      "Configuration",
+      "構成"
+    ],
+    "preferences": [
+      "Preferences",
+      "基本設定"
+    ],
+    "notifications": [
+      "Notifications",
+      "通知"
+    ],
+    "indexing": [
+      "Indexing & Stats",
+      "インデックスと統計"
+    ],
+    "privacy": [
+      "Privacy",
+      "プライバシー"
+    ],
+    "settings": [
+      "Settings",
+      "設定"
+    ],
+    "searchSettings": [
+      "Search settings",
+      "設定を検索"
+    ]
+  },
+  "vs/workbench/contrib/sidexChat/browser/settings/sections/generalSection": {
+    "general": [
+      "General",
+      "一般"
+    ],
+    "defaultAgent": [
+      "Default Agent Mode",
+      "既定のエージェントモード"
+    ],
+    "defaultAgentDetail": [
+      "Set the default agent capability when starting a new workspace task.",
+      "ワークスペースで新しいタスクを始めるときの既定のエージェントモードを設定します。"
+    ],
+    "agent": [
+      "Agent",
+      "エージェント"
+    ],
+    "plan": [
+      "Plan",
+      "計画"
+    ],
+    "ask": [
+      "Ask",
+      "質問"
+    ],
+    "autoScroll": [
+      "Auto scroll on message",
+      "メッセージの受信時に自動スクロール"
+    ],
+    "autoScrollDetail": [
+      "Automatically scroll the conversation viewport down when a new message is received.",
+      "新しいメッセージを受信したときに会話を下へスクロールします。"
+    ],
+    "preferences": [
+      "Preferences",
+      "基本設定"
+    ],
+    "editorSettings": [
+      "Editor Settings",
+      "エディター設定"
+    ],
+    "editorSettingsDetail": [
+      "Customize editor appearance and behavior",
+      "エディターの外観と動作を設定します"
+    ],
+    "shortcuts": [
+      "Keyboard Shortcuts",
+      "キーボード ショートカット"
+    ],
+    "shortcutsDetail": [
+      "Customize keybindings",
+      "キー割り当てを設定します"
+    ],
+    "open": [
+      "Open",
+      "開く"
+    ],
+    "importSettings": [
+      "Import Settings from VS Code",
+      "VS Code から設定をインポート"
+    ],
+    "importDetail": [
+      "Import your existing configuration",
+      "既存の設定をインポートします"
+    ],
+    "import": [
+      "Import",
+      "インポート"
+    ],
+    "resetDialogs": [
+      "Reset Don't Ask Again Dialogs",
+      "「今後表示しない」をリセット"
+    ],
+    "resetDetail": [
+      "Show previously dismissed dialogs",
+      "非表示にしたダイアログを再表示します"
+    ],
+    "show": [
+      "Show",
+      "表示"
+    ],
+    "dialogsReset": [
+      "All dialogs have been reset.",
+      "ダイアログの表示設定をリセットしました。"
+    ],
+    "layout": [
+      "Layout",
+      "レイアウト"
+    ],
+    "windowLayout": [
+      "Window Layout",
+      "ウィンドウ レイアウト"
+    ],
+    "windowLayoutDetail": [
+      "Choose default window arrangement",
+      "既定のウィンドウ配置を選択します"
+    ],
+    "density": [
+      "Conversation Density",
+      "会話の表示密度"
+    ],
+    "densityDetail": [
+      "Adjust chat message spacing",
+      "チャットのメッセージ間隔を調整します"
+    ],
+    "titleBar": [
+      "Title Bar",
+      "タイトル バー"
+    ],
+    "titleBarDetail": [
+      "Show the window title bar",
+      "ウィンドウのタイトル バーを表示します"
+    ],
+    "statusBar": [
+      "Status Bar",
+      "ステータス バー"
+    ],
+    "statusBarDetail": [
+      "Show the status bar at the bottom",
+      "下部にステータス バーを表示します"
+    ],
+    "reviewControls": [
+      "Review Control Location",
+      "レビュー操作の表示位置"
+    ],
+    "reviewControlsDetail": [
+      "Where to show review controls",
+      "レビュー操作を表示する位置を設定します"
+    ],
+    "hideEmptyEditor": [
+      "Auto-hide editor when empty",
+      "空のエディターを自動的に隠す"
+    ],
+    "hideEmptyEditorDetail": [
+      "Collapse editor panel if no tabs are open",
+      "開いているタブがないときにエディターを折りたたみます"
+    ],
+    "chatAsTabs": [
+      "Open chat as editor tabs",
+      "チャットをエディターのタブとして開く"
+    ],
+    "new": [
+      "NEW",
+      "新機能"
+    ],
+    "notifications": [
+      "Notifications",
+      "通知"
+    ],
+    "systemNotifications": [
+      "System Notifications",
+      "システム通知"
+    ],
+    "systemNotificationsDetail": [
+      "Show OS-level notifications",
+      "OS の通知を表示します"
+    ],
+    "menuBarIcon": [
+      "Menu Bar Icon",
+      "メニュー バー アイコン"
+    ],
+    "menuBarIconDetail": [
+      "Show icon in the system tray/menu bar",
+      "メニュー バーにアイコンを表示します"
+    ],
+    "completionSound": [
+      "Completion Sound",
+      "完了音"
+    ],
+    "completionSoundDetail": [
+      "Play a sound when operations complete",
+      "操作が完了したときに音を鳴らします"
+    ],
+    "privacy": [
+      "Privacy",
+      "プライバシー"
+    ],
+    "dataSharing": [
+      "Data Sharing",
+      "データの共有"
+    ],
+    "defaultModel": [
+      "Default AI Model",
+      "既定の AI モデル"
+    ],
+    "addModelDetail": [
+      "Add a model in the Models section to set a default for new conversations.",
+      "新しい会話で使う既定のモデルを設定するには、［モデル］でモデルを追加してください。"
+    ],
+    "configureModels": [
+      "Configure Models",
+      "モデルを設定"
+    ],
+    "noDefaultModel": [
+      "No default (use first available)",
+      "指定なし（最初に使用できるモデルを使用）"
+    ],
+    "defaultModelDetail": [
+      "Select which AI model new conversations will start with by default.",
+      "新しい会話で既定で使用する AI モデルを選びます。"
+    ],
+    "displayLanguage": [
+      "Display Language",
+      "表示言語"
+    ],
+    "displayLanguageDetail": [
+      "Choose Japanese or English for the SideX interface.",
+      "SideX の表示言語を日本語または英語から選びます。"
+    ],
+    "editorLayout": [
+      "Editor",
+      "エディター"
+    ]
+  },
+  "vs/workbench/contrib/sidexChat/browser/components/toolbar/chatHeader": {
+    "newChat": [
+      "New Chat",
+      "新しいチャット"
+    ],
+    "searchChats": [
+      "Search chats...",
+      "チャットを検索…"
+    ],
+    "pin": [
+      "Pin",
+      "ピン留め"
+    ],
+    "archive": [
+      "Archive",
+      "アーカイブ"
+    ],
+    "rename": [
+      "Rename",
+      "名前の変更"
+    ],
+    "delete": [
+      "Delete",
+      "削除"
+    ]
+  },
+  "vs/workbench/contrib/markdown/browser/markdownPreview": {
+    "previewTitle": [
+      "Preview: {0}",
+      "プレビュー: {0}"
+    ]
+  },
+  "vs/workbench/contrib/localization/browser/localization.contribution": {
+    "configureLocale": [
+      "Configure Display Language",
+      "表示言語を構成する"
+    ],
+    "activeLanguage": [
+      "Current",
+      "現在の言語"
+    ],
+    "chooseDisplayLanguage": [
+      "Select Display Language",
+      "表示言語を選択"
+    ]
+  },
+  "vs/workbench/services/localization/browser/localeService": {
+    "reloadForLanguage": [
+      "Reload SideX to use {0} as the display language?",
+      "表示言語を {0} に変更するために SideX を再読み込みしますか？"
+    ],
+    "reload": [
+      "&&Reload",
+      "再読み込み(&&R)"
+    ]
+  }
+}

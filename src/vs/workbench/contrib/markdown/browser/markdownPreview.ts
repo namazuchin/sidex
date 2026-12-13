@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { localize } from '../../../../nls.js';
 import { Disposable, DisposableStore } from '../../../../base/common/lifecycle.js';
 import { URI } from '../../../../base/common/uri.js';
 import { IEditorService, SIDE_GROUP } from '../../../services/editor/common/editorService.js';
@@ -96,7 +97,7 @@ export class MarkdownPreviewManager extends Disposable {
 	}
 
 	private _createOrUpdateWebview(resource: URI, side?: boolean): void {
-		const title = `Preview: ${resource.path.split('/').pop() || resource.path}`;
+		const title = localize('previewTitle', 'Preview: {0}', resource.path.split('/').pop() || resource.path);
 		const parentDir = URI.joinPath(resource, '..');
 
 		if (!this._webviewInput) {
