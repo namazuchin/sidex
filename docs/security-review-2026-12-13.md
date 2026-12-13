@@ -126,13 +126,47 @@ CVE リンクは [MSRC Security Update Guide](https://msrc.microsoft.com/update-
 | npm のルート lock | npm 10.9.9 で全依存 16 件（critical 1、high 7、moderate 8）、`--omit=dev` 1 件（high）を検出した。ルートの本番依存は主に Tauri API、xterm、Monaco、TextMate 等。高リスクの `@nevware21/ts-utils` は 1DS の推移依存。dev 側は Vite、lint、子プロセス起動・ビルド関連を含む。 `npm audit fix --package-lock-only --ignore-scripts` 後は両監査とも報告 0 件。 [本番側の GitHub Advisory](https://github.com/advisories/GHSA-x7j8-49r8-mr43) |
 | npm の出荷境界 | Vite/ESLint/Playwright/TypeScript はビルドや検証用。npm の dev フラグだけでは実出荷を判定できない。例として devDependencies の Tauri Dialog はフロント実行時に import される。CSS language server は任意の拡張ホスト配下の別 package で、ルート lock の監査範囲外。取得済みでない外部拡張、ベンダー化された marked と DOMPurify、システム Node / WKWebView も別途評価。 |
 | Rust の有効 lock | ルート Cargo workspace の `Cargo.lock` を使用する。RustSec 公式 DB をレジストリ名・版で照合すると、初期 112 件、更新後 108 件の候補。対象外ターゲット・無効 feature・開発用または未到達の推移依存・保守情報を含む。実出荷の依存グラフの件数ではない。 `src-tauri/Cargo.lock` は別スナップショット（112 候補）で、ルート workspace のアプリ構築には使用しない。 [RustSec DB](https://github.com/RustSec/advisory-db) |
-| Rust の適用修正 | `anyhow 1.0.103`、`cookie 0.18.3`、`h2 0.4.16`、`webpki-roots 1.0.10`。crates.io 公式 index の版・checksum・feature グラフを照合し、既存の `time` と `http` が更新後の依存制約内であることを確認。Cargo による `--locked` 解決・ARM コンパイルは保留。 [anyhow](https://rustsec.org/advisories/RUSTSEC-2026-0190.html) · [cookie](https://rustsec.org/advisories/RUSTSEC-2026-0594.html) · [h2](https://rustsec.org/advisories/RUSTSEC-2026-0258.html) · [webpki-roots](https://rustsec.org/advisories/RUSTSEC-2026-0381.html) |
-| Rust の残件 | Tauri 2.10.3、Wry 0.54.4 を確認。候補のうち Wasmtime/WASI 43.0.1、russh 0.46、rustls/webpki、zip、SQLite、serde_json などを重点とする。WASM/Node は既定 OFF。ZIP は拡張と Rust の圧縮機能で使用するため到達性がある。Wasmtime のサポート対象系列への移行、Rust TLS の協調アップグレード、ZIP 等の API 変更と ARM build が残る。 [Wasmtime](https://rustsec.org/packages/wasmtime.html) · [russh](https://rustsec.org/packages/russh.html) · [zip](https://rustsec.org/packages/zip.html) |
+| Rust の先行修正 | `anyhow 1.0.103`、`cookie 0.18.3`、`h2 0.4.16`、`webpki-roots 1.0.10`。これらを含む `a62a1171` の Apple Silicon CI 結果は下記。 [anyhow](https://rustsec.org/advisories/RUSTSEC-2026-0190.html) · [cookie](https://rustsec.org/advisories/RUSTSEC-2026-0594.html) · [h2](https://rustsec.org/advisories/RUSTSEC-2026-0258.html) · [webpki-roots](https://rustsec.org/advisories/RUSTSEC-2026-0381.html) |
+
+### ARM64 macOS での絞り込み
+
+2026-12-13、`a62a1171` を起点に、既取得の RustSec DB とルート lock を再照合した。アプリの manifest、
+固定版の crates.io feature/target メタデータ、固定版の API 実装と SideX の呼び出し元を確認した。
+この照合で対象が絞れた経路を以下に記録する。今回の Studio では Cargo 実行環境がなく、
+全 feature の最終解決とリンク結果はフォークの ARM64 CI で確認する。
+
+| 境界 | 確認結果と扱い |
+| --- | --- |
+| 設定と Tauri IPC | **更新**。Tauri 2.10.3 は `raw_value` を有効にし、IPC の JSON を `serde_json::Value` に読む。SideX のユーザー設定起動ロードと JSONC 用 IPC も同じ系統を使用する。ルート lock を `1.0.157` に更新した。既存の `preserve_order` が必要とする `foldhash 0.2.0` は lock に存在し、その依存辺だけを追加した。 [0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html) · [0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html) · [0659](https://rustsec.org/advisories/RUSTSEC-2026-0659.html) |
+| ZIP と Zstandard | **掲載された ZIP 条件への到達なし**。ネイティブ IPC の一覧と単一エントリ読み出しは `ZipArchive::by_index/by_name` を使い、展開結果をファイルに書かない。VSIX の処理も個別エントリを扱う。現行の呼び出しに `ZipArchive::extract`、ストリーム展開、パスワード付き読み出しはない。2.4.2 は通常の API で暗号化エントリを拒否する。Zstd は ZIP から既定 feature を切って入り、対象条件の旧フレーム・seekable は有効化されず、raw context 再利用も確認されなかった。通常 ZIP と VSIX の互換を保ち、メジャー更新は別途検討する。 [zip](https://rustsec.org/packages/zip.html) · [固定版の読み出し実装](https://docs.rs/crate/zip/2.4.2/source/src/read.rs) · [zstd 0391](https://rustsec.org/advisories/RUSTSEC-2026-0391.html) · [zstd-safe 0403](https://rustsec.org/advisories/RUSTSEC-2026-0403.html) |
+| TLS・HTTP | **通常経路と予備依存を区別**。Workbench の HTTP(S) IPC は reqwest 0.12.28 の既定 backend を使用する。この構成では native-tls が Apple Security Framework に接続し、OpenSSL の lock 辺は Apple 対象外。rustls/webpki のコードは feature により依存するが、確認した通常クライアントに明示的な rustls 選択はなく、Quinn は未有効の HTTP/3 側。Tauri 側 reqwest 0.13 の該当辺は macOS 対象外。rustls の組更新は、ARM64 の逆依存と使用 backend を確認し、実際に使うなら `rustls >=0.23.46` と `rustls-webpki >=0.103.16` をセットで検証する。 [reqwest TLS 選択](https://docs.rs/crate/reqwest/0.12.28/source/src/tls.rs) · [native-tls の対象設定](https://index.crates.io/na/ti/native-tls) · [rustls](https://rustsec.org/packages/rustls.html) · [webpki 0382](https://rustsec.org/advisories/RUSTSEC-2026-0382.html) |
+| Markdown・URL・plist | **保留**。Markdown は Workbench の描画・サニタイズと WKWebView を使用する。Rust `url` の問題は `origin()` 固有で、SideX Rust と確認した Tauri/Wry の ARM64 経路からその入力の到達を確認できなかった。`plist → quick-xml` は macOS でも残る。通常の TextMate IPC は JSON を読む。ネイティブ plist の外部取込を棚卸しし、必要なら `url 2.5.9`（`form_urlencoded 1.2.3` も必要）と `quick-xml >=0.41` に対応する親を個別に確認する。 [url 0592](https://rustsec.org/advisories/RUSTSEC-2026-0592.html) · [quick-xml 0194](https://rustsec.org/advisories/RUSTSEC-2026-0194.html) · [quick-xml 0195](https://rustsec.org/advisories/RUSTSEC-2026-0195.html) |
+| SQLite | **保留**。同梱 SQLite は起動時のストレージと状態 DB で使う。通常起動はアプリデータ配下を開き、ワークスペースから DB と WAL を直接読み込む経路は確認されなかった。外部 DB 取込を追加する前に、共有の `rusqlite` を 0.41 系へ揃え、同梱 SQLite 3.54.0 以上と既存 DB の読み書き・移行を確認する。 [SQLite 0459](https://rustsec.org/advisories/RUSTSEC-2026-0459.html) |
+| Wasmtime・旧 SSH・AI | **通常起動と分離**。拡張の WASM ロード／Node ホスト起動 IPC は登録されず、AI sidecar はユーザー設定で既定 OFF。旧 russh はハンドシェイク前に拒否する。内蔵 SSH は既定 OFF で、選択時は macOS の OpenSSH/SFTP を使用する。関連する Wasmtime/WASI、cap-primitives、russh と旧 SSH の暗号依存は、任意経路を再公開する前に見直す。 [Wasmtime](https://rustsec.org/packages/wasmtime.html) · [russh](https://rustsec.org/packages/russh.html) |
+| 対象外・開発用・未確認の候補 | GTK/glib は macOS 対象外、curve25519-dalek の該当実装は x86_64、zstd-sys の該当 allocator は wasm32。rand 0.7 は PHF 生成側。ワークスペースの開発・ビルド依存や保守情報も lock 照合に混在する。rand 0.8 のログ再入、crossbeam のポインター整形、rustix の xattr API、Tokio の AsyncFd の条件と、rkyv の feature 採用は通常操作からの到達確認が残る。いずれも ARM64 の feature 逆依存から絞る。 [rand 0097](https://rustsec.org/advisories/RUSTSEC-2026-0097.html) · [rustix 0486](https://rustsec.org/advisories/RUSTSEC-2026-0486.html) · [Tokio 0386](https://rustsec.org/advisories/RUSTSEC-2026-0386.html) |
+
+次の ARM64 CI では、まず `cargo tree --locked --target aarch64-apple-darwin -p sidex -e features -i serde_json` を確認して
+`cargo check --locked --manifest-path src-tauri/Cargo.toml --target aarch64-apple-darwin` と既存 app tests を実行する。
+保留項目の調査では `cargo tree` の逆依存対象を `rustls`、`quick-xml`、`zstd-safe` などに替え、実際に使う API と照合する。
+
+### Workspace Trust の製品既定
+
+従来の SideX は `src/main.ts` で Trust を無効化し、フォルダーを信頼済みとして提示していた。
+無効時に Trust サービスが信頼済みを返すため、通常の初期設定では Restricted Mode の設定フィルターが働かなかった。
+今回、製品上書きを外し、フォルダーの初期値を未判定に戻した。本体登録の既定は有効、初回に確認、バナーは閉じるまで表示。
+信頼の明示操作と保存は既存の管理画面に委ねる。明示的なユーザー設定は引き続き尊重する。
+
+本文編集と通常・拡張 Markdown プレビューのコマンドおよびローカル画像の解決経路に新しい信頼条件はない。
+統合ターミナルの起動と再起動は、既存の Trust 確認を経由する。未信頼フォルダーの workspace 設定で
+`terminal.integrated.allowInUntrustedWorkspace` を指定しても Restricted Mode で除外される。Trust は Workbench の制御であり、
+任意の Tauri IPC への包括的な許可管理はこの変更の範囲外。
 
 ## 検証状態
 
-- Mac Studio の Node 22 で `npm run test:security` 3 件、既存の localServer テスト 17 件。
-  TypeScript の変更ファイルの構文変換、workflow YAML、Tauri JSON、shell 構文、`git diff --check` を確認。
-- 容量制約により全 TypeScript 型検査、Cargo ARM check/test、署名なし .app の通常操作 smoke、
-  オフ時のプロセス計測、MacBook Neo 8 GB での VS Code 比較は未実施。再実行コマンドは
-  [Apple Silicon 運用メモ](apple-silicon-operations.md) を参照。
+- 先行の `a62a1171` は、フォーク PR #1 の Apple Silicon CI で Cargo check・app tests・SSH 無通信テストが成功したとオーナーが確認済み。
+- 今回は Mac Studio の Node 22 で `npm run test:security` 9 件、既存 localServer テスト 17 件が成功。
+  枠組みの既定値に戻したこと、Restricted Mode の設定フィルター、変更 TypeScript の構文変換、
+  レジストリ checksum と lock 差分、`git diff --check` を確認した。
+- この差分のフォーク CI、Cargo による lock 再解決、実アプリの初回確認・信頼の再起動後保持・編集・プレビュー・PTY smoke、
+  8 GB MacBook Neo での実測は未確認。実アプリの検証は一時ローカルフォルダーで未信頼・明示信頼の両方を確認する。
+  [Apple Silicon 運用メモ](apple-silicon-operations.md)

@@ -44,6 +44,12 @@ const { markedGfmHeadingIdPlugin } = await import('../src/vs/workbench/contrib/m
 
 const log = new NullLogService();
 
+test('SideX folder startup leaves trust to the workbench and its registered defaults', () => {
+	const startup = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+	assert.match(startup, /workspaceProvider:\s*\{\s*workspace,\s*trusted:\s*undefined/);
+	assert.doesNotMatch(startup, /['"]security\.workspace\.trust\.(enabled|startupPrompt|banner)['"]\s*:/);
+});
+
 test('turning off Remote SSH cancels a pending request and releases its settings listener', { timeout: 3000 }, async () => {
 	const savedWindow = globalThis.window;
 	const listeners = new Set();

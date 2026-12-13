@@ -111,7 +111,7 @@ async function boot() {
 		// The workspace provider tells VSCode what folder/workspace to open
 		workspaceProvider: {
 			workspace,
-			trusted: true,
+			trusted: undefined,
 			open: async (_workspace: any, _options: any) => {
 				// When VSCode asks to open a new workspace, reload with the folder param
 				if (_workspace && 'folderUri' in _workspace) {
@@ -206,10 +206,7 @@ async function boot() {
 			'editor.matchBrackets': 'always',
 			'editor.occurrencesHighlight': 'singleFile',
 			'workbench.editor.highlightModifiedTabs': true,
-			'workbench.tree.renderIndentGuides': 'always',
-			'security.workspace.trust.startupPrompt': 'never',
-			'security.workspace.trust.banner': 'never',
-			'security.workspace.trust.enabled': false
+			'workbench.tree.renderIndentGuides': 'always'
 		}
 	};
 
