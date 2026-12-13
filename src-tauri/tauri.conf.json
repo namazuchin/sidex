@@ -29,13 +29,8 @@
     "security": {
       "csp": null,
       "assetProtocol": {
-        "enable": true,
-        "scope": [
-          "$HOME/**",
-          "$TEMP/**",
-          "$TMP/**",
-          "/tmp/**"
-        ]
+        "enable": false,
+        "scope": []
       }
     }
   },

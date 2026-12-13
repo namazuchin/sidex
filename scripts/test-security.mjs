@@ -35,6 +35,7 @@ const { Extensions } = await import('../src/vs/platform/configuration/common/con
 const { NullLogService } = await import('../src/vs/platform/log/common/log.js');
 const { Registry } = await import('../src/vs/platform/registry/common/platform.js');
 const { getResourceToLoad, loadLocalResource, WebviewResourceResponse } = await import('../src/vs/workbench/contrib/webview/browser/resourceLoading.js');
+const { asWebviewUri, webviewRootResourceAuthority } = await import('../src/vs/workbench/contrib/webview/common/webview.js');
 const { BuiltinFeature, isBuiltinFeatureEnabled } = await import('../src/vs/workbench/contrib/builtinFeatures/browser/builtinFeatures.js');
 const { browseRemote } = await import('../src/vs/workbench/contrib/builtinFeatures/browser/remoteSsh.js');
 const { editMarkdown, markdownToc } = await import('../src/vs/workbench/contrib/builtinFeatures/browser/markdownEditing.js');
@@ -147,6 +148,23 @@ test('WebView accepts a normalized path inside the preview directory', () => {
 	const result = getResourceToLoad(URI.file('/blog/images/./drawing.png'), [URI.file('/blog')], { extUri });
 	assert.equal(result?.path, '/blog/images/drawing.png');
 	assert.equal(getResourceToLoad(URI.file('/other/drawing.png'), [URI.file('/blog')], { extUri }), undefined);
+});
+
+test('A relative Markdown image uses the workbench resource origin with the Tauri asset protocol disabled', () => {
+	const config = JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
+	const macos = JSON.parse(readFileSync(new URL('../src-tauri/tauri.macos.conf.json', import.meta.url), 'utf8'));
+	const manifest = readFileSync(new URL('../src-tauri/Cargo.toml', import.meta.url), 'utf8');
+	assert.deepEqual(config.app.security.assetProtocol, { enable: false, scope: [] });
+	assert.equal(macos.app.security?.assetProtocol, undefined);
+	assert.doesNotMatch(manifest, /"protocol-asset"/);
+
+	const parent = URI.file('/blog');
+	const image = URI.joinPath(parent, 'images/cover.png');
+	const resource = asWebviewUri(image);
+	assert.equal(resource.scheme, 'https');
+	assert.equal(resource.authority, `file+.${webviewRootResourceAuthority}`);
+	assert.equal(resource.path, image.path);
+	assert.equal(getResourceToLoad(image, [parent], { extUri })?.path, image.path);
 });
 
 test('WebView checks the canonical file before reading a local preview resource', async () => {
