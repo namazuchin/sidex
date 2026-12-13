@@ -29,6 +29,14 @@ async function boot() {
 	// Load locale translations before any VS Code module imports
 	await loadNlsMessages();
 
+	if ((globalThis as any).__SIDEX_TAURI__) {
+		const { invoke } = await import('@tauri-apps/api/core');
+		const features = await invoke<{ ai: boolean; extensions: boolean; indexing: boolean }>('optional_features').catch(() => undefined);
+		(globalThis as any).__SIDEX_AI_ENABLED__ = features?.ai === true;
+		(globalThis as any).__SIDEX_INDEXING_ENABLED__ = features?.ai === true && features.indexing === true;
+		(globalThis as any).__SIDEX_EXTENSIONS_ENABLED__ = features?.extensions === true;
+	}
+
 	await Promise.all([
 		import('./vs/workbench/workbench.common.main.js').catch(e => {
 			console.error('[SideX] Barrel "common" failed:', e);

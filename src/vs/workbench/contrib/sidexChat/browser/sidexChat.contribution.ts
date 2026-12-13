@@ -93,22 +93,23 @@ registerAction2(class extends Action2 {
 
 // Register the status bar entries on startup
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
-import { IDisposable } from '../../../../base/common/lifecycle.js';
+import { Disposable } from '../../../../base/common/lifecycle.js';
 import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { ICodeEditorService } from '../../../../editor/browser/services/codeEditorService.js';
 import { InlineEditController } from './inline/inlineEditController.js';
 import { isCodeEditor } from '../../../../editor/browser/editorBrowser.js';
 import { EditorContextKeys } from '../../../../editor/common/editorContextKeys.js';
 
-class SidexStatusBarContribution implements IWorkbenchContribution {
+class SidexStatusBarContribution extends Disposable implements IWorkbenchContribution {
 	static readonly ID = 'sidex.statusbar';
 
 	constructor(
 		@IStatusbarService private readonly statusbarService: IStatusbarService,
 		@IWorkbenchLayoutService private readonly layoutService: IWorkbenchLayoutService,
 	) {
+		super();
 		// Sidex panel toggle (far right)
-		const sidexEntry = statusbarService.addEntry(
+		const sidexEntry = this._register(statusbarService.addEntry(
 			{
 				name: nls.localize('sidexToggle', 'Sidex'),
 				text: this._sidexIcon(),
@@ -119,10 +120,10 @@ class SidexStatusBarContribution implements IWorkbenchContribution {
 			'sidex.toggle',
 			StatusbarAlignment.RIGHT,
 			-1000
-		);
+		));
 
 		// Secondary sidebar toggle (next to Sidex, for Claude Code etc.)
-		const auxEntry = statusbarService.addEntry(
+		const auxEntry = this._register(statusbarService.addEntry(
 			{
 				name: nls.localize('auxToggle', 'Secondary Sidebar'),
 				text: this._auxIcon(),
@@ -133,7 +134,7 @@ class SidexStatusBarContribution implements IWorkbenchContribution {
 			'sidex.aux.toggle',
 			StatusbarAlignment.RIGHT,
 			-999
-		);
+		));
 
 		// Update icons when visibility changes
 		const update = () => {
@@ -153,11 +154,7 @@ class SidexStatusBarContribution implements IWorkbenchContribution {
 			});
 		};
 
-		// Listen for layout changes
-		(layoutService as any).onDidChangePartVisibility?.(() => update());
-		// Fallback: poll every 500ms (some layout changes don't fire events)
-		const interval = setInterval(update, 500);
-		(this as unknown as { dispose?: IDisposable }).dispose = { dispose: () => clearInterval(interval) } as IDisposable;
+		this._register(layoutService.onDidChangePartVisibility(update));
 	}
 
 	private _sidexIcon(): string {

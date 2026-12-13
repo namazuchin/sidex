@@ -33,13 +33,9 @@ SideX is a port of Visual Studio Code that replaces Electron with [Tauri](https:
 
 ## Why
 
-VSCode's memory useage is almost entirely from its bundled Chromium, not the editor itself. Tauri replaces that with the webview already on your system — WKWebView on macOS, WebView2 on Windows — shared across apps and costing almost nothing extra.
-
-<p align="center">
-  <img src="./docs/assets/compare.jpg" alt="SideX 16.4 MB vs Visual Studio Code 797.8 MB" width="760">
-</p>
-
-RAM savings are most tested on macOS, WKWebView is shared with Safari. On Windows the picture is more nuanced — WebView2 memory can look higher depending on how it's measured, and [it's an active area in the Tauri ecosystem](https://github.com/tauri-apps/tauri/issues/5889). The target is **under 200 MB at idle** on macOS. We'll publish real benchmarks once the app is stable enough for them to be meaningful.
+This fork targets Apple Silicon macOS with 8 GB of RAM. It uses the system
+WKWebView without a bundled Chromium or Electron runtime. For comparable CPU and
+memory measurements, see the [test procedure](docs/apple-silicon-operations.md).
 
 ---
 
@@ -52,8 +48,8 @@ RAM savings are most tested on macOS, WKWebView is shared with Safari. On Window
 - Integrated terminal — full PTY via Rust, shell detection, resize, signals
 - Git — status, diff, log, stage, commit, branch, push/pull/fetch, stash, reset
 - Themes — multiple built-in themes from the VSCode catalogue
-- Native OS menus (macOS, Windows, Linux)
-- Extension installation from [Open VSX](https://open-vsx.org/)
+- Native macOS menus
+- Optional extension host and [Open VSX](https://open-vsx.org/)
 - File watching, file search, full-text search, Rust-backed search index
 - SQLite storage, document management (autosave, undo/redo, encoding)
 - Built-in AI agent — chat, inline diffs, shell commands, multi-file edits; bring your own model provider, no account needed (see [AI Agent](#ai-agent))
@@ -66,7 +62,7 @@ SideX has a built-in coding agent, and it needs no SideX account of any kind —
 
 ### How it starts
 
-On launch, the app spawns its own agent server (`sidexai/sidex-server`, written in Go) as a child process bound to `127.0.0.1` on a random free port. It's supervised from [`src-tauri/src/server.rs`](./src-tauri/src/server.rs) and stopped when the app exits. If the server binary isn't built, the rest of the editor still works — the chat panel just reports itself as disconnected.
+When `sidex.ai.enabled` is enabled in user settings, the app starts its agent server at launch (`sidexai/sidex-server`, written in Go) as a child process bound to `127.0.0.1` on a random free port. It's supervised from [`src-tauri/src/server.rs`](./src-tauri/src/server.rs) and stopped when the app exits. If the server binary isn't built, the rest of the editor still works — the chat panel just reports itself as disconnected.
 
 ### Bring your own model
 
@@ -107,22 +103,21 @@ The app looks for a binary at that path automatically when running from a source
 ### Run in Development
 
 ```bash
-git clone https://github.com/Sidenai/sidex.git
+git clone https://github.com/namazuchin/sidex.git
 cd sidex
-npm install
-npm run tauri dev
+npm ci
+npm run tauri dev -- --target aarch64-apple-darwin
 ```
 
 ### Build from Source
 
 ```bash
-npm install
-npx tauri build
+npm ci
+npm run tauri build -- --target aarch64-apple-darwin
 ```
 
-`npx tauri build` runs the frontend build for you (`npm run build`), which already raises Vite's Node heap limit to 12 GB internally — no `NODE_OPTIONS` needed on a normal machine. If you still hit an out-of-memory error, raise it further yourself with `NODE_OPTIONS="--max-old-space-size=16384"` before the command.
-
-First build takes 5–10 minutes (Rust compile time). Pre-built binaries are not distributed yet.
+Building the frontend and Rust application requires more headroom than running
+the editor. Use the Apple Silicon CI checks for verification on low-disk hosts.
 
 Everything above runs standalone, with no account and no setup. Want the chat panel connected too? See [AI Agent](#ai-agent) above — building the agent server is a separate, optional step.
 

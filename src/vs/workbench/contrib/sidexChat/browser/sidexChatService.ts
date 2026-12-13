@@ -263,6 +263,10 @@ export class SidexChatService extends Disposable implements ISidexChatService {
 			this._serverModel = SidexChatService.DEFAULT_MODEL;
 		}
 
+		if ((globalThis as any).__SIDEX_AI_ENABLED__ !== true) {
+			return;
+		}
+
 		// Re-filter model list whenever the user changes enabled models in Settings
 		const onModelsChanged = () => this.refreshModels();
 		window.addEventListener('sidex-models-changed', onModelsChanged);
@@ -306,8 +310,10 @@ export class SidexChatService extends Disposable implements ISidexChatService {
 
 	/** Kick off local workspace indexing. */
 	private _triggerWorkspaceIndexing(): void {
-		this._triggerContextIndex();
-		this._triggerAutoIndex();
+		if ((globalThis as any).__SIDEX_INDEXING_ENABLED__ === true) {
+			this._triggerContextIndex();
+			this._triggerAutoIndex();
+		}
 	}
 
 	setMode(mode: AgentMode): void {
@@ -445,7 +451,7 @@ export class SidexChatService extends Disposable implements ISidexChatService {
 	}
 
 	connect(): void {
-		if (this._ws && this._connectionState !== 'disconnected') {
+		if ((globalThis as any).__SIDEX_AI_ENABLED__ !== true || (this._ws && this._connectionState !== 'disconnected')) {
 			return;
 		}
 
@@ -539,6 +545,10 @@ export class SidexChatService extends Disposable implements ISidexChatService {
 	}
 
 	sendMessage(text: string): void {
+		if ((globalThis as any).__SIDEX_AI_ENABLED__ !== true) {
+			this._onDidReceiveChunk.fire({ type: 'error', content: 'SideX AI is disabled. Enable sidex.ai.enabled in user settings and restart SideX.' });
+			return;
+		}
 		this._enqueueUserMessage(text);
 
 		if (!this._ws || this._connectionState !== 'connected') {
@@ -1892,36 +1902,22 @@ ${prompt}`,
 		const wsPath = this.workspacePath;
 		if (!invoke || !wsPath || wsPath === '.') { return; }
 
-		// autoIndex defaults ON (like Cursor). The local BM25 index always
-		// builds — it powers the files count and local search; the CLOUD
-		// upload additionally requires sign-in and the setting not being off.
-		invoke('settings_get', { section: 'sidex.indexing.autoIndex' }).then(raw => {
-			const autoIndexOff = raw === false || raw === 'false';
-
+		window.dispatchEvent(new CustomEvent('sidex-indexing-status', {
+			detail: { status: 'indexing', path: wsPath }
+		}));
+		invoke('index_build', { root: wsPath }).then(() => {
+			this._startReindexInterval();
+		}).catch(err => {
+			console.error('[sidex-index] index build failed:', err);
 			window.dispatchEvent(new CustomEvent('sidex-indexing-status', {
-				detail: { status: 'indexing', path: wsPath }
+				detail: { status: 'error', path: wsPath, error: err }
 			}));
-
-			invoke('index_build', { root: wsPath }).then(() => {
-				if (!autoIndexOff) {
-					// Keep the index fresh: periodic incremental
-					// re-sync (Merkle diff makes unchanged syncs ~free).
-					this._startReindexInterval();
-				}
-			}).catch(err => {
-				console.error('[sidex-index] index build failed:', err);
-				window.dispatchEvent(new CustomEvent('sidex-indexing-status', {
-					detail: { status: 'error', path: wsPath, error: err }
-				}));
-			});
-		}).catch(() => {
-			// Setting store unavailable — still build the local index.
-			invoke('index_build', { root: wsPath }).catch(() => { /* logged in Rust */ });
 		});
 	}
 
 	/** Debounced incremental re-index (after agent edits). */
 	private _scheduleReindex(): void {
+		if ((globalThis as any).__SIDEX_INDEXING_ENABLED__ !== true) { return; }
 		if (this._reindexTimer) { clearTimeout(this._reindexTimer); }
 		this._reindexTimer = setTimeout(() => {
 			this._reindexTimer = undefined;

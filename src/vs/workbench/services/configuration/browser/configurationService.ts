@@ -706,24 +706,25 @@ export class WorkspaceService extends Disposable implements IWorkbenchConfigurat
 		if (this.isWorkspaceTrusted !== trusted) {
 			this.isWorkspaceTrusted = trusted;
 			const data = this._configuration.toData();
+			const changes: IConfigurationChange[] = [];
 			const folderConfigurationModels: (ConfigurationModel | undefined)[] = [];
 			for (const folder of this.workspace.folders) {
 				const folderConfiguration = this.cachedFolderConfigs.get(folder.uri);
 				let configurationModel: ConfigurationModel | undefined;
 				if (folderConfiguration) {
 					configurationModel = folderConfiguration.updateWorkspaceTrust(this.isWorkspaceTrusted);
-					this._configuration.updateFolderConfiguration(folder.uri, configurationModel);
+					changes.push(this._configuration.compareAndUpdateFolderConfiguration(folder.uri, configurationModel));
 				}
 				folderConfigurationModels.push(configurationModel);
 			}
 			if (this.getWorkbenchState() === WorkbenchState.FOLDER) {
 				if (folderConfigurationModels[0]) {
-					this._configuration.updateWorkspaceConfiguration(folderConfigurationModels[0]);
+					changes.push(this._configuration.compareAndUpdateWorkspaceConfiguration(folderConfigurationModels[0]));
 				}
 			} else {
-				this._configuration.updateWorkspaceConfiguration(
+				changes.push(this._configuration.compareAndUpdateWorkspaceConfiguration(
 					this.workspaceConfiguration.updateWorkspaceTrust(this.isWorkspaceTrusted)
-				);
+				));
 			}
 			this.updateRestrictedSettings();
 
@@ -739,9 +740,10 @@ export class WorkspaceService extends Disposable implements IWorkbenchConfigurat
 			}
 			this.restrictedSettings.workspaceFolder?.forEach(value => keys.push(...value));
 			keys = distinct(keys);
-			if (keys.length) {
+			const change = mergeChanges(...changes, { keys, overrides: [] });
+			if (change.keys.length) {
 				this.triggerConfigurationChange(
-					{ keys, overrides: [] },
+					change,
 					{ data, workspace: this.workspace },
 					ConfigurationTarget.WORKSPACE
 				);

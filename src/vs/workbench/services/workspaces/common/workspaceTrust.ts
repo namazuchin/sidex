@@ -103,7 +103,7 @@ export class WorkspaceTrustEnablementService extends Disposable implements IWork
 			return false;
 		}
 
-		return !!this.configurationService.getValue(WORKSPACE_TRUST_ENABLED);
+		return this.configurationService.getValue(WORKSPACE_TRUST_ENABLED) !== false;
 	}
 }
 

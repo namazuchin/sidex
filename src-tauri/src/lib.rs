@@ -16,7 +16,6 @@ use commands::settings::SettingsStore;
 use commands::storage::StorageDb;
 use commands::tasks::TaskProcessStore;
 use commands::terminal::TerminalStore;
-use commands::updater::UpdateManagerState;
 use commands::watch::WatchStore;
 use commands::window::restore_and_show;
 use std::sync::Arc;
@@ -452,7 +451,6 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .manage(AuthState::new())
-        .manage(UpdateManagerState::new())
         .manage(Arc::new(commands::extensions::MarketplaceClientState::new()))
         .manage(Arc::new(TerminalStore::new()))
         .manage(Arc::new(DebugAdapterStore::new()))
@@ -471,9 +469,7 @@ pub fn run() {
         .manage(Arc::new(SettingsStore::new()))
         .manage(Arc::new(sidex_extension_api::CommandRegistry::new()))
         .manage(Arc::new(RemoteManagerStore::new()))
-        .manage(Arc::new(
-            WasmExtensionRuntime::new().expect("failed to initialize WASM runtime"),
-        ))
+        .manage(Arc::new(WasmExtensionRuntime::new()))
         .register_asynchronous_uri_scheme_protocol("sidex-asset", |_ctx, request, responder| {
             std::thread::spawn(move || {
                 let raw_path = request.uri().path();
@@ -635,9 +631,6 @@ pub fn run() {
             };
             app.manage(Arc::new(SidexDbState::new(sidex_db)));
 
-            if let Err(err) = commands::updater::initialize(app.handle()) {
-                log::warn!("update manager disabled: {err}");
-            }
             if let Err(err) = commands::profiles::initialize(app.handle()) {
                 log::warn!("profile storage disabled: {err}");
             }
@@ -671,7 +664,9 @@ pub fn run() {
             // Start the local agent server. Failure is non-fatal —
             // the editor works without it, the chat panel just shows
             // as disconnected.
-            server::initialize(app.handle());
+            let features = app.state::<Arc<SettingsStore>>().optional_features();
+            server::initialize(app.handle(), features.ai);
+            app.manage(features);
             Ok(())
         })
         .on_menu_event(|app, event| {
@@ -687,6 +682,7 @@ pub fn run() {
             // AI Agent
             commands::agent::agent_execute_tool,
             // Local account, providers, and the local agent server
+            commands::settings::optional_features,
             server::server_endpoint,
             server::server_restart,
             commands::providers_catalog,
@@ -707,6 +703,7 @@ pub fn run() {
             commands::read_file,
             commands::get_cwd,
             commands::read_file_bytes,
+            commands::realpath_file,
             commands::write_file,
             commands::write_file_bytes,
             commands::read_dir,
@@ -772,13 +769,6 @@ pub fn run() {
             commands::set_window_title,
             commands::get_monitors,
             commands::save_window_state,
-            commands::update_check,
-            commands::update_download,
-            commands::update_apply,
-            commands::update_cancel,
-            commands::update_state,
-            commands::update_cleanup,
-            commands::update_quit_and_install,
             commands::profiles_load,
             commands::profiles_save,
             commands::profiles_load_associations,

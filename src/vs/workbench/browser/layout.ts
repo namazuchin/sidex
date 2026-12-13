@@ -3590,7 +3590,7 @@ const LayoutStateKeys = {
 		'sidex.hidden',
 		StorageScope.WORKSPACE,
 		StorageTarget.MACHINE,
-		false
+		true
 	),
 	STATUSBAR_HIDDEN: new RuntimeStateKey<boolean>(
 		'statusBar.hidden',

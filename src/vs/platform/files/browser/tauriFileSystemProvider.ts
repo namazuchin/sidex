@@ -22,6 +22,7 @@ import {
 	IStat,
 	IWatchOptions,
 	IFileSystemProviderWithFileReadWriteCapability,
+	IFileSystemProviderWithFileRealpathCapability,
 	FilePermission
 } from '../common/files.js';
 
@@ -56,9 +57,9 @@ interface TauriWatchBatch {
 	events: TauriWatchEvent[];
 }
 
-export class TauriFileSystemProvider extends Disposable implements IFileSystemProviderWithFileReadWriteCapability {
+export class TauriFileSystemProvider extends Disposable implements IFileSystemProviderWithFileReadWriteCapability, IFileSystemProviderWithFileRealpathCapability {
 	readonly capabilities: FileSystemProviderCapabilities =
-		FileSystemProviderCapabilities.FileReadWrite | FileSystemProviderCapabilities.PathCaseSensitive;
+		FileSystemProviderCapabilities.FileReadWrite | FileSystemProviderCapabilities.PathCaseSensitive | FileSystemProviderCapabilities.FileRealpath;
 
 	readonly onDidChangeCapabilities = Event.None;
 
@@ -71,9 +72,13 @@ export class TauriFileSystemProvider extends Disposable implements IFileSystemPr
 
 	static toPath(resource: URI): string {
 		if (resource.scheme === 'vscode-file') {
-			return decodeURIComponent(resource.path);
+			return resource.path;
 		}
 		return resource.fsPath;
+	}
+
+	realpath(resource: URI): Promise<string> {
+		return invoke<string>('realpath_file', { path: TauriFileSystemProvider.toPath(resource) });
 	}
 
 	private static toError(err: unknown, resource: URI, code: FileSystemProviderErrorCode): Error {

@@ -263,7 +263,10 @@ export class ConfigurationModel implements IConfigurationModel {
 
 	private mergeContents(source: IStringDictionary<unknown>, target: IStringDictionary<unknown>): void {
 		for (const key of Object.keys(target)) {
-			if (key in source) {
+			if (key === '__proto__') {
+				continue;
+			}
+			if (Object.hasOwn(source, key)) {
 				if (types.isObject(source[key]) && types.isObject(target[key])) {
 					this.mergeContents(source[key] as IStringDictionary<unknown>, target[key] as IStringDictionary<unknown>);
 					continue;
@@ -421,7 +424,7 @@ export class ConfigurationModelParser {
 		function onValue(value: unknown) {
 			if (Array.isArray(currentParent)) {
 				currentParent.push(value);
-			} else if (currentProperty !== null) {
+			} else if (currentProperty !== null && currentProperty !== '__proto__') {
 				currentParent[currentProperty] = value;
 			}
 		}
@@ -504,10 +507,10 @@ export class ConfigurationModelParser {
 		if (!options?.scopes && !options?.skipRestricted && !options?.skipUnregistered && !options?.exclude?.length) {
 			return { raw: properties, restricted: [], hasExcludedProperties };
 		}
-		const raw: IStringDictionary<unknown> = {};
+		const raw: IStringDictionary<unknown> = Object.create(null);
 		const restricted: string[] = [];
-		for (const key in properties) {
-			if (OVERRIDE_PROPERTY_REGEX.test(key) && filterOverriddenProperties) {
+		for (const key of Object.keys(properties)) {
+			if (OVERRIDE_PROPERTY_REGEX.test(key) && filterOverriddenProperties && types.isObject(properties[key])) {
 				const result = this.filter(
 					properties[key] as IStringDictionary<unknown>,
 					configurationProperties,
@@ -519,18 +522,51 @@ export class ConfigurationModelParser {
 				hasExcludedProperties = hasExcludedProperties || result.hasExcludedProperties;
 				restricted.push(...result.restricted);
 			} else {
-				const propertySchema = configurationProperties[key];
-				if (propertySchema?.restricted) {
-					restricted.push(key);
+				const result = this.filterSetting(key, properties[key], configurationProperties, excludedConfigurationProperties, options);
+				restricted.push(...result.restricted);
+				if (result.value !== undefined) {
+					raw[key] = result.value;
 				}
-				if (this.shouldInclude(key, propertySchema, excludedConfigurationProperties, options)) {
-					raw[key] = properties[key];
-				} else {
-					hasExcludedProperties = true;
-				}
+				hasExcludedProperties ||= result.excluded;
 			}
 		}
 		return { raw, restricted, hasExcludedProperties };
+	}
+
+	private filterSetting(
+		path: string,
+		value: unknown,
+		registered: IStringDictionary<IRegisteredConfigurationPropertySchema>,
+		excluded: IStringDictionary<IRegisteredConfigurationPropertySchema>,
+		options: ConfigurationParseOptions
+	): { value?: unknown; restricted: string[]; excluded: boolean } {
+		let setting = path;
+		while (!Object.hasOwn(registered, setting) && !Object.hasOwn(excluded, setting)) {
+			const separator = setting.lastIndexOf('.');
+			if (separator < 0) {
+				setting = path;
+				break;
+			}
+			setting = setting.slice(0, separator);
+		}
+		const schema = Object.hasOwn(registered, setting) ? registered[setting] : undefined;
+		const excludedSchema = Object.hasOwn(excluded, setting);
+		if (!schema && !excludedSchema && types.isObject(value) && Object.keys(value).length && !options.exclude?.includes(path)) {
+			const nested: IStringDictionary<unknown> = Object.create(null);
+			const restricted: string[] = [];
+			let hasExcluded = false;
+			for (const [key, entry] of Object.entries(value)) {
+				const result = this.filterSetting(`${path}.${key}`, entry, registered, excluded, options);
+				restricted.push(...result.restricted);
+				hasExcluded ||= result.excluded;
+				if (result.value !== undefined) {
+					nested[key] = result.value;
+				}
+			}
+			return { value: Object.keys(nested).length ? nested : undefined, restricted, excluded: hasExcluded };
+		}
+		const included = this.shouldInclude(setting, schema, excluded, options);
+		return { value: included ? value : undefined, restricted: schema?.restricted ? [setting] : [], excluded: !included };
 	}
 
 	private shouldInclude(
@@ -555,7 +591,7 @@ export class ConfigurationModelParser {
 			return false;
 		}
 
-		const schema = propertySchema ?? excludedConfigurationProperties[key];
+		const schema = propertySchema ?? (Object.hasOwn(excludedConfigurationProperties, key) ? excludedConfigurationProperties[key] : undefined);
 		const scope = schema ? (typeof schema.scope !== 'undefined' ? schema.scope : ConfigurationScope.WINDOW) : undefined;
 		if (scope === undefined || options.scopes === undefined) {
 			return true;
@@ -570,7 +606,7 @@ export class ConfigurationModelParser {
 			if (OVERRIDE_PROPERTY_REGEX.test(key)) {
 				const overrideRaw: IStringDictionary<unknown> = {};
 				const rawKey = raw[key] as IStringDictionary<unknown>;
-				for (const keyInOverrideRaw in rawKey) {
+				for (const keyInOverrideRaw of Object.keys(rawKey)) {
 					overrideRaw[keyInOverrideRaw] = rawKey[keyInOverrideRaw];
 				}
 				overrides.push({

@@ -2047,15 +2047,25 @@ pub struct WasmExtensionRuntime {
 }
 
 struct WasmRuntimeState {
-    engine: Engine,
-    linker: Linker<WasmHostState>,
+    compiler: Option<(Engine, Linker<WasmHostState>)>,
     extensions: HashMap<String, LoadedWasmExtension>,
     shared_documents: HashMap<String, DocumentData>,
     shared_workspace_folders: Vec<String>,
 }
 
 impl WasmExtensionRuntime {
-    pub fn new() -> Result<Self> {
+    pub fn new() -> Self {
+        Self {
+            inner: Mutex::new(WasmRuntimeState {
+                compiler: None,
+                extensions: HashMap::new(),
+                shared_documents: HashMap::new(),
+                shared_workspace_folders: Vec::new(),
+            }),
+        }
+    }
+
+    fn create_compiler() -> Result<(Engine, Linker<WasmHostState>)> {
         let mut config = Config::new();
         config.wasm_component_model(true);
 
@@ -2069,15 +2079,7 @@ impl WasmExtensionRuntime {
         SidexExtension::add_to_linker::<_, wasmtime::component::HasSelf<_>>(&mut linker, |x| x)
             .map_err(|e| anyhow::anyhow!("add WIT bindings to linker: {e}"))?;
 
-        Ok(Self {
-            inner: Mutex::new(WasmRuntimeState {
-                engine,
-                linker,
-                extensions: HashMap::new(),
-                shared_documents: HashMap::new(),
-                shared_workspace_folders: Vec::new(),
-            }),
-        })
+        Ok((engine, linker))
     }
 
     pub fn load_extension(&self, manifest: &ExtensionManifest) -> Result<(), String> {
@@ -2095,10 +2097,15 @@ impl WasmExtensionRuntime {
 
         let mut guard = self.inner.lock().map_err(|e| e.to_string())?;
 
-        let component = Component::from_file(&guard.engine, &wasm_path)
+        if guard.compiler.is_none() {
+            guard.compiler = Some(Self::create_compiler().map_err(|e| e.to_string())?);
+        }
+        let (engine, linker) = guard.compiler.as_ref().expect("initialized above");
+
+        let component = Component::from_file(engine, &wasm_path)
             .map_err(|e| format!("failed to load wasm component {}: {e}", wasm_path.display()))?;
 
-        let mut store = Store::new(&guard.engine, WasmHostState::new());
+        let mut store = Store::new(engine, WasmHostState::new());
 
         {
             let host_state = store.data_mut();
@@ -2116,7 +2123,7 @@ impl WasmExtensionRuntime {
                 .clone_from(&guard.shared_workspace_folders);
         }
 
-        let bindings = SidexExtension::instantiate(&mut store, &component, &guard.linker)
+        let bindings = SidexExtension::instantiate(&mut store, &component, linker)
             .map_err(|e| format!("failed to instantiate {}: {e}", manifest.id))?;
 
         bindings

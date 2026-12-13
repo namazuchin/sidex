@@ -272,7 +272,7 @@ export function toValuesTree(
 ): IStringDictionary<unknown> {
 	const root = Object.create(null);
 
-	for (const key in properties) {
+	for (const key of Object.keys(properties)) {
 		addToValueTree(root, key, properties[key], conflictReporter);
 	}
 
@@ -287,11 +287,14 @@ export function addToValueTree(
 ): void {
 	const segments = key.split('.');
 	const last = segments.pop()!;
+	if (last === '__proto__' || segments.includes('__proto__')) {
+		return;
+	}
 
 	let curr: IStringDictionary<unknown> = settingsTreeRoot;
 	for (let i = 0; i < segments.length; i++) {
 		const s = segments[i];
-		let obj = curr[s];
+		let obj = Object.hasOwn(curr, s) ? curr[s] : undefined;
 		switch (typeof obj) {
 			case 'undefined':
 				obj = curr[s] = Object.create(null);
@@ -362,7 +365,7 @@ export function getConfigurationValue<T>(
 	function accessSetting(config: IStringDictionary<unknown>, path: string[]): unknown {
 		let current: unknown = config;
 		for (const component of path) {
-			if (typeof current !== 'object' || current === null) {
+			if (typeof current !== 'object' || current === null || !Object.hasOwn(current, component)) {
 				return undefined;
 			}
 			current = (current as IStringDictionary<unknown>)[component];
@@ -379,7 +382,7 @@ export function getConfigurationValue<T>(
 export function merge(base: IStringDictionary<unknown>, add: IStringDictionary<unknown>, overwrite: boolean): void {
 	Object.keys(add).forEach(key => {
 		if (key !== '__proto__') {
-			if (key in base) {
+			if (Object.hasOwn(base, key)) {
 				if (types.isObject(base[key]) && types.isObject(add[key])) {
 					merge(base[key] as IStringDictionary<unknown>, add[key] as IStringDictionary<unknown>, overwrite);
 				} else if (overwrite) {

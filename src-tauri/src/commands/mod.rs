@@ -42,7 +42,6 @@ pub mod tasks;
 pub mod terminal;
 pub mod text;
 pub mod theme;
-pub mod updater;
 pub mod validation;
 pub mod watch;
 pub mod window;
@@ -81,7 +80,6 @@ pub use tasks::*;
 pub use terminal::*;
 pub use text::*;
 pub use theme::*;
-pub use updater::*;
 // pub use validation::*; // Internal helpers, not Tauri commands
 pub use auth::*;
 pub use browser::*;

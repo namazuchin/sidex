@@ -569,16 +569,21 @@ fn start(app: &AppHandle, server: &Arc<LocalServer>) {
     std::thread::spawn(move || run_supervised(&server, &bin, &provider_env, port, generation));
 }
 
-/// Register the supervisor and start the server. Called once during setup.
-pub fn initialize(app: &AppHandle) {
+/// Register the supervisor. Only start the AI process when enabled by the user.
+pub fn initialize(app: &AppHandle, enabled: bool) {
     let server = Arc::new(LocalServer::new());
     app.manage(Arc::clone(&server));
-    start(app, &server);
+    if enabled {
+        start(app, &server);
+    }
 }
 
 /// Restart the server so newly-saved provider credentials take effect.
 #[tauri::command]
 pub fn server_restart(app: AppHandle) -> Result<ServerEndpoint, String> {
+    if !app.state::<crate::commands::settings::OptionalFeatures>().ai {
+        return Err("SideX AI is disabled".into());
+    }
     let server = app
         .try_state::<Arc<LocalServer>>()
         .ok_or("local server is not initialized")?

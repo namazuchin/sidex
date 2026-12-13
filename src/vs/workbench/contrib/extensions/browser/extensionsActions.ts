@@ -209,14 +209,17 @@ export class PromptExtensionInstallFailureAction extends Action {
 			return;
 		}
 
-		const operationMessage = this.installOperation === InstallOperation.Update ? localize('update operation', "Error while updating '{0}' extension.", this.extension.displayName || this.extension.identifier.id)
-			: localize('install operation', "Error while installing '{0}' extension.", this.extension.displayName || this.extension.identifier.id);
-		let additionalMessage;
+		const extensionName = (this.extension.displayName || this.extension.identifier.id).replace(/\[/g, '［');
+		const operationMessage = this.installOperation === InstallOperation.Update ? localize('update operation', "Error while updating '{0}' extension.", extensionName)
+			: localize('install operation', "Error while installing '{0}' extension.", extensionName);
 		const promptChoices: IPromptChoice[] = [];
 
 		const downloadUrl = await this.getDownloadUrl();
 		if (downloadUrl) {
-			additionalMessage = localize('check logs', "Please check the [log]({0}) for more details.", createCommandUri(showWindowLogActionId).toString());
+			promptChoices.push({
+				label: localize('open logs', "Show Log"),
+				run: () => this.commandService.executeCommand(showWindowLogActionId)
+			});
 			promptChoices.push({
 				label: localize('download', "Try Downloading Manually..."),
 				run: () => this.openerService.open(downloadUrl).then(() => {
@@ -232,8 +235,7 @@ export class PromptExtensionInstallFailureAction extends Action {
 			});
 		}
 
-		const message = `${operationMessage}${additionalMessage ? ` ${additionalMessage}` : ''}`;
-		this.notificationService.prompt(Severity.Error, message, promptChoices);
+		this.notificationService.prompt(Severity.Error, operationMessage, promptChoices);
 	}
 
 	private async getDownloadUrl(): Promise<URI | undefined> {

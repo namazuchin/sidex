@@ -14,7 +14,7 @@ import { EditorInput } from '../../../common/editor/editorInput.js';
 import { ILogService } from '../../../../platform/log/common/log.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { ITextFileService } from '../../../services/textfile/common/textfiles.js';
-import { DEFAULT_MARKDOWN_STYLES } from './markdownDocumentRenderer.js';
+import { DEFAULT_MARKDOWN_STYLES, sanitizeMarkdownDocument } from './markdownDocumentRenderer.js';
 import * as marked from '../../../../base/common/marked/marked.js';
 
 const MARKDOWN_PREVIEW_VIEW_TYPE = 'sidex.markdown.preview';
@@ -139,6 +139,7 @@ export class MarkdownPreviewManager extends Disposable {
 			}
 		} else {
 			this._webviewInput.setWebviewTitle(title);
+			this._webviewInput.webview.localResourcesRoot = [parentDir];
 		}
 
 		this._renderContent();
@@ -196,13 +197,17 @@ export class MarkdownPreviewManager extends Disposable {
 		const textModel = fileModel.textEditorModel;
 		const text = textModel.getValue();
 		const parsedHtml = new marked.Marked().parse(text) as string;
-		const htmlBody = rewriteImageSrcs(parsedHtml, baseDir);
+		const htmlBody = sanitizeMarkdownDocument(rewriteImageSrcs(parsedHtml, baseDir), {
+			allowRelativeLinkPaths: true,
+			allowedMediaProtocols: { override: ['http', 'https', 'data'] }
+		});
 
 		const html = `<!DOCTYPE html>
 <html>
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: http: data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 	<style>
 		:root {
 			--vscode-editor-foreground: #d4d4d4;

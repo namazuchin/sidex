@@ -738,6 +738,10 @@ pub async fn extension_platform_bootstrap(
         std::sync::Arc<crate::commands::extension_wasm::WasmExtensionRuntime>,
     >,
 ) -> Result<serde_json::Value, String> {
+    if !app.state::<super::settings::OptionalFeatures>().extensions {
+        return Err("SideX extensions are disabled".into());
+    }
+
     let paths = extension_search_paths(&app);
     let manifests = scan_extensions(&app, &paths);
     let descriptions = build_extension_descriptions(&manifests);
@@ -833,6 +837,10 @@ pub async fn extension_platform_restart(
     app: AppHandle,
     supervisor: tauri::State<'_, crate::commands::ext_host::ExtensionPlatformSupervisor>,
 ) -> Result<serde_json::Value, String> {
+    if !app.state::<super::settings::OptionalFeatures>().extensions {
+        return Err("SideX extensions are disabled".into());
+    }
+
     let paths = extension_search_paths(&app);
     let manifests = scan_extensions(&app, &paths);
     let descriptions = build_extension_descriptions(&manifests);

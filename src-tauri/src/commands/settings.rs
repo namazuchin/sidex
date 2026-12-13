@@ -5,6 +5,18 @@ use serde_json::Value;
 use sidex_settings::{modify_jsonc, parse_jsonc, Settings};
 use tauri::State;
 
+#[derive(Clone, serde::Serialize)]
+pub struct OptionalFeatures {
+    pub ai: bool,
+    pub extensions: bool,
+    pub indexing: bool,
+}
+
+#[tauri::command]
+pub fn optional_features(state: State<'_, OptionalFeatures>) -> OptionalFeatures {
+    state.inner().clone()
+}
+
 pub struct SettingsStore {
     pub(crate) inner: RwLock<Settings>,
     /// Path of the user settings.json — set during app startup so user-scope
@@ -17,6 +29,21 @@ impl SettingsStore {
         Self {
             inner: RwLock::new(Settings::new()),
             user_path: RwLock::new(None),
+        }
+    }
+
+    pub fn optional_features(&self) -> OptionalFeatures {
+        let enabled = |key: &str| {
+            self.inner
+                .read()
+                .ok()
+                .and_then(|settings| settings.user_layer().get(key).and_then(Value::as_bool))
+                == Some(true)
+        };
+        OptionalFeatures {
+            ai: enabled("sidex.ai.enabled"),
+            extensions: enabled("sidex.extensions.enabled"),
+            indexing: enabled("sidex.indexing.autoIndex"),
         }
     }
 

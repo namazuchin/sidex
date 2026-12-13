@@ -3075,8 +3075,10 @@ class TauriExtensionHostContribution extends Disposable implements IWorkbenchCon
 	}
 }
 
-registerWorkbenchContribution2(
-	TauriExtensionHostContribution.ID,
-	TauriExtensionHostContribution,
-	WorkbenchPhase.AfterRestored,
-);
+if ((globalThis as any).__SIDEX_EXTENSIONS_ENABLED__ === true) {
+	registerWorkbenchContribution2(
+		TauriExtensionHostContribution.ID,
+		TauriExtensionHostContribution,
+		WorkbenchPhase.AfterRestored,
+	);
+}

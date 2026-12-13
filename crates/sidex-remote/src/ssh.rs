@@ -1,8 +1,6 @@
 //! SSH remote transport backend.
 //!
-//! Full implementation with connection pooling, keepalive, `ProxyJump`,
-//! agent forwarding, known-hosts checking, environment variables,
-//! and bidirectional port forwarding.
+//! Connections are disabled until host-key verification is wired into the handshake.
 
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -487,7 +485,7 @@ impl client::Handler for ClientHandler {
         &mut self,
         _server_public_key: &key::PublicKey,
     ) -> Result<bool, Self::Error> {
-        Ok(true)
+        Ok(false)
     }
 }
 
@@ -540,55 +538,12 @@ impl SshConnectionPool {
     }
 
     async fn do_connect(
-        host: &str,
-        port: u16,
-        auth: &SshAuth,
-        user: &str,
+        _host: &str,
+        _port: u16,
+        _auth: &SshAuth,
+        _user: &str,
     ) -> Result<client::Handle<ClientHandler>> {
-        let config = Arc::new(client::Config::default());
-        let handler = ClientHandler;
-        let mut session = client::connect(config, (host, port), handler)
-            .await
-            .with_context(|| format!("SSH connect to {host}:{port}"))?;
-
-        let ok = match auth {
-            SshAuth::Password(ref pw) => session
-                .authenticate_password(user, pw)
-                .await
-                .context("SSH password auth")?,
-            SshAuth::KeyFile {
-                ref path,
-                ref passphrase,
-            } => {
-                let pair = russh_keys::load_secret_key(path, passphrase.as_deref())
-                    .with_context(|| format!("loading SSH key {}", path.display()))?;
-                session
-                    .authenticate_publickey(user, Arc::new(pair))
-                    .await
-                    .context("SSH pubkey auth")?
-            }
-            SshAuth::Agent => {
-                let default_key = dirs::home_dir()
-                    .map(|h| h.join(".ssh/id_ed25519"))
-                    .or_else(|| dirs::home_dir().map(|h| h.join(".ssh/id_rsa")));
-                let Some(kp) = default_key.filter(|p| p.exists()) else {
-                    bail!("SSH agent auth: no default key found in ~/.ssh/");
-                };
-                let pair = russh_keys::load_secret_key(&kp, None)
-                    .with_context(|| format!("loading SSH key {}", kp.display()))?;
-                session
-                    .authenticate_publickey(user, Arc::new(pair))
-                    .await
-                    .context("SSH agent auth")?
-            }
-            SshAuth::KeyboardInteractive => {
-                bail!("keyboard-interactive auth not yet supported in batch mode")
-            }
-        };
-        if !ok {
-            bail!("SSH authentication failed for {user}@{host}:{port}");
-        }
-        Ok(session)
+        bail!("SideX SSH is disabled until server host keys can be verified")
     }
 
     pub async fn evict_idle(&self) {
@@ -1094,6 +1049,12 @@ Host *.example.com
             key::PublicKey::Ed25519(russh_keys::key::ed25519::PublicKey::from_bytes(&[0u8; 32]));
         let status = check_known_host("nonexistent.test", 22, &fake_key);
         matches!(status, KnownHostStatus::Unknown { .. });
+    }
+
+    #[tokio::test]
+    async fn ssh_connect_is_disabled_before_opening_transport() {
+        let result = SshTransport::connect("", 0, SshAuth::Agent).await;
+        assert!(matches!(result, Err(error) if error.to_string().contains("host keys")));
     }
 
     #[test]

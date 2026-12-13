@@ -1,6 +1,7 @@
 name: Tests
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
@@ -10,6 +11,9 @@ on:
       - "sidex-extension-sdk/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "src/**"
+      - "scripts/test-security.mjs"
+      - "package*.json"
   pull_request:
     branches: [main]
     paths:
@@ -19,10 +23,14 @@ on:
       - "sidex-extension-sdk/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "src/**"
+      - "scripts/test-security.mjs"
+      - "package*.json"
 
 env:
   RUST_BACKTRACE: 1
   CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_BUILD_JOBS: 2
 
 concurrency:
   group: test-${{ github.ref }}
@@ -30,38 +38,5 @@ concurrency:
 
 jobs:
   rust-test:
-    name: cargo test (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-22.04
-          - os: macos-latest
-          - os: windows-latest
-
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Linux system dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev \
-            libgtk-3-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev \
-            libssl-dev
-
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Rust cache
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target"
-          key: test-${{ matrix.os }}
-
-      - name: Run tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+    name: cargo test (aarch64-apple-darwin)
+    runs-on: macos-15

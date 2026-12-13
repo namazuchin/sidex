@@ -12,7 +12,8 @@ import {
 	FileOperationError,
 	FileOperationResult,
 	IFileService,
-	IWriteFileOptions
+	IWriteFileOptions,
+	FileSystemProviderCapabilities
 } from '../../../../platform/files/common/files.js';
 import { ILogService } from '../../../../platform/log/common/log.js';
 import { IUriIdentityService } from '../../../../platform/uriIdentity/common/uriIdentity.js';
@@ -63,7 +64,7 @@ export async function loadLocalResource(
 	logService: ILogService,
 	token: CancellationToken
 ): Promise<WebviewResourceResponse.StreamResponse> {
-	const resourceToLoad = getResourceToLoad(requestUri, options.roots, uriIdentityService);
+	let resourceToLoad = getResourceToLoad(requestUri, options.roots, uriIdentityService);
 
 	logService.trace(
 		`Webview.loadLocalResource - trying to load resource. requestUri=${requestUri}, resourceToLoad=${resourceToLoad}`
@@ -79,6 +80,24 @@ export async function loadLocalResource(
 	const mime = getWebviewContentMimeType(requestUri); // Use the original path for the mime
 
 	try {
+		if (fileService.hasCapability(resourceToLoad, FileSystemProviderCapabilities.FileRealpath)) {
+			const realResource = await fileService.realpath(resourceToLoad);
+			let contained = false;
+			for (const root of options.roots) {
+				if (!realResource || root.scheme !== realResource.scheme || root.authority !== realResource.authority) {
+					continue;
+				}
+				const realRoot = await fileService.realpath(root).catch(() => undefined);
+				if (realRoot && containsResource(realRoot, realResource, uriIdentityService)) {
+					contained = true;
+					break;
+				}
+			}
+			if (!realResource || !contained) {
+				return WebviewResourceResponse.AccessDenied;
+			}
+			resourceToLoad = realResource;
+		}
 		const result = await fileService.readFileStream(resourceToLoad, { etag: options.ifNoneMatch }, token);
 		logService.trace(`Webview.loadLocalResource - Loaded. requestUri=${requestUri}, resourceToLoad=${resourceToLoad}`);
 		return new WebviewResourceResponse.StreamSuccess(result.value, result.etag, result.mtime, mime);
@@ -108,13 +127,21 @@ export function getResourceToLoad(
 	roots: ReadonlyArray<URI>,
 	uriIdentityService: IUriIdentityService
 ): URI | undefined {
-	const requestUriNoQueryString = requestUri.with({ query: '' });
-	for (const root of roots) {
-		if (containsResource(root, requestUriNoQueryString, uriIdentityService)) {
-			return normalizeResourcePath(requestUri);
-		}
+	// SideX has no VS Code remote-agent file provider that can determine the remote OS.
+	if (requestUri.scheme === Schemas.vscodeRemote) {
+		return undefined;
 	}
 
+	const normalize = (uri: URI) => uriIdentityService.extUri.normalizePath(
+		uri.scheme === Schemas.file ? uri : uri.with({ path: uri.path.replace(/\\/g, '/') })
+	);
+	const normalized = normalize(requestUri);
+	const resource = normalized.with({ query: '', fragment: '' });
+	for (const root of roots) {
+		if (containsResource(normalize(root), resource, uriIdentityService)) {
+			return normalized;
+		}
+	}
 	return undefined;
 }
 
@@ -123,8 +150,8 @@ function containsResource(root: URI, resource: URI, uriIdentityService: IUriIden
 		return false;
 	}
 
-	if (root.scheme === resource.scheme && root.path === '/') {
-		return true;
+	if (root.scheme !== resource.scheme || root.authority !== resource.authority) {
+		return false;
 	}
 
 	// Compare unc paths case-insensitively
@@ -146,19 +173,4 @@ function containsResource(root: URI, resource: URI, uriIdentityService: IUriIden
 	}
 
 	return uriIdentityService.extUri.isEqualOrParent(resource, root, /* ignoreFragment */ true);
-}
-
-function normalizeResourcePath(resource: URI): URI {
-	// Rewrite remote uris to a path that the remote file system can understand
-	if (resource.scheme === Schemas.vscodeRemote) {
-		return URI.from({
-			scheme: Schemas.vscodeRemote,
-			authority: resource.authority,
-			path: '/vscode-resource',
-			query: JSON.stringify({
-				requestResourcePath: resource.path
-			})
-		});
-	}
-	return resource;
 }

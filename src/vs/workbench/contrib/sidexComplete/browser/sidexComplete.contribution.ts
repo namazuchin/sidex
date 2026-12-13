@@ -27,4 +27,6 @@ class SidexCompleteContribution implements IWorkbenchContribution {
 	}
 }
 
-registerWorkbenchContribution2(SidexCompleteContribution.ID, SidexCompleteContribution, WorkbenchPhase.AfterRestored);
+if ((globalThis as any).__SIDEX_AI_ENABLED__ === true) {
+	registerWorkbenchContribution2(SidexCompleteContribution.ID, SidexCompleteContribution, WorkbenchPhase.AfterRestored);
+}

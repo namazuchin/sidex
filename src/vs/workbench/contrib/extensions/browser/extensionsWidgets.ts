@@ -841,11 +841,11 @@ export class ExtensionHoverWidget extends ExtensionWidget {
 		if (!this.extension) {
 			return undefined;
 		}
-		const markdown = new MarkdownString('', { isTrusted: true, supportThemeIcons: true });
+		const markdown = new MarkdownString('', { isTrusted: { enabledCommands: ['extension.open'] }, supportThemeIcons: true });
 
-		markdown.appendMarkdown(`**${this.extension.displayName}**`);
+		markdown.appendMarkdown('**').appendText(this.extension.displayName).appendMarkdown('**');
 		if (semver.valid(this.extension.version)) {
-			markdown.appendMarkdown(`&nbsp;<span style="background-color:#8080802B;">**&nbsp;_v${this.extension.version}${(this.extension.isPreReleaseVersion ? ' (pre-release)' : '')}_**&nbsp;</span>`);
+			markdown.appendMarkdown(`&nbsp;<span style="background-color:#8080802B;">**&nbsp;_v`).appendText(this.extension.version).appendMarkdown(`${this.extension.isPreReleaseVersion ? ' (pre-release)' : ''}_**&nbsp;</span>`);
 		}
 		markdown.appendText(`\n`);
 
@@ -894,7 +894,7 @@ export class ExtensionHoverWidget extends ExtensionWidget {
 		}
 
 		if (this.extension.description) {
-			markdown.appendMarkdown(`${this.extension.description}`);
+			markdown.appendText(this.extension.description);
 			markdown.appendText(`\n`);
 		}
 
@@ -907,7 +907,7 @@ export class ExtensionHoverWidget extends ExtensionWidget {
 
 		if (this.extension.outdated) {
 			markdown.appendMarkdown(localize('updateRequired', "Latest version:"));
-			markdown.appendMarkdown(`&nbsp;<span style="background-color:#8080802B;">**&nbsp;_v${this.extension.latestVersion}_**&nbsp;</span>`);
+			markdown.appendMarkdown(`&nbsp;<span style="background-color:#8080802B;">**&nbsp;_v`).appendText(this.extension.latestVersion ?? '').appendMarkdown('_**&nbsp;</span>');
 			markdown.appendText(`\n`);
 		}
 
