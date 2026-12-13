@@ -49,7 +49,7 @@ memory measurements, see the [test procedure](docs/apple-silicon-operations.md).
 - Git — status, diff, log, stage, commit, branch, push/pull/fetch, stash, reset
 - Themes — multiple built-in themes from the VSCode catalogue
 - Native macOS menus
-- Optional extension host and [Open VSX](https://open-vsx.org/)
+- [Opt-in built-in features](docs/builtin-features.md) for Markdown editing, enhanced preview, clipboard images, and remote text files
 - File watching, file search, full-text search, Rust-backed search index
 - SQLite storage, document management (autosave, undo/redo, encoding)
 - Built-in AI agent — chat, inline diffs, shell commands, multi-file edits; bring your own model provider, no account needed (see [AI Agent](#ai-agent))
@@ -174,7 +174,7 @@ sidex/
 | File watching | notify crate (FSEvents on macOS) |
 | Search | dashmap + rayon + regex (parallel, Rust) |
 | Storage | SQLite via rusqlite |
-| Extensions | Open VSX registry |
+| Built-in features | Workbench commands and macOS APIs |
 | Agent server | Go, own process on loopback ([`sidexai/sidex-server`](./sidexai/sidex-server)) |
 
 For a deeper dive, see [ARCHITECTURE.md](./ARCHITECTURE.md)

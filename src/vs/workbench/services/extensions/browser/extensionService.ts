@@ -44,7 +44,7 @@ import { IUserDataProfileService } from '../../userDataProfile/common/userDataPr
 import { AsyncIterableEmitter, AsyncIterableProducer } from '../../../../base/common/async.js';
 
 function extensionsEnabled(): boolean {
-	return (globalThis as any).__SIDEX_TAURI__ !== true || (globalThis as any).__SIDEX_EXTENSIONS_ENABLED__ === true;
+	return (globalThis as any).__SIDEX_TAURI__ !== true;
 }
 
 export class ExtensionService extends AbstractExtensionService implements IExtensionService {

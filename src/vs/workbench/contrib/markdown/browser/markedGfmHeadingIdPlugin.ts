@@ -16,7 +16,6 @@ function slugify(heading: string): string {
 }
 
 // Copied from https://github.com/markedjs/marked-gfm-heading-id/blob/main/src/index.js
-// Removed logic for handling duplicate header ids for now
 
 // unescape from marked helpers
 const unescapeTest = /&(#(?:\d+)|(?:#x[0-9A-Fa-f]+)|(?:\w+));?/gi;
@@ -36,30 +35,31 @@ function unescape(html: string) {
 	});
 }
 
-export function markedGfmHeadingIdPlugin({
-	prefix = '',
-	globalSlugs: _globalSlugs = false
-} = {}): marked.MarkedExtension {
+export function createMarkdownSlugger(): (heading: string) => string {
+	const used = new Set<string>();
+	return heading => {
+		const base = slugify(heading);
+		let slug = base;
+		for (let index = 1; used.has(slug); index++) {
+			slug = `${base}-${index}`;
+		}
+		used.add(slug);
+		return slug;
+	};
+}
+
+export function plainMarkdownHeading(parser: marked.Parser, tokens: marked.Token[]): string {
+	return unescape(parser.parseInline(tokens, parser.textRenderer)).trim().replace(/<[!\/a-z].*?>/gi, '');
+}
+
+export function markedGfmHeadingIdPlugin({ prefix = '', unique = false } = {}): marked.MarkedExtension {
+	const headingId = unique ? createMarkdownSlugger() : slugify;
 	return {
-		// hooks: {
-		// 	preprocess(src: string) {
-		// 		if (!globalSlugs) {
-		// 			resetHeadings();
-		// 		}
-		// 		return src;
-		// 	},
-		// },
 		renderer: {
 			heading({ tokens, depth }) {
 				const text = this.parser.parseInline(tokens);
-				const raw = unescape(this.parser.parseInline(tokens, this.parser.textRenderer))
-					.trim()
-					.replace(/<[!\/a-z].*?>/gi, '');
-				const level = depth;
-				const id = `${prefix}${slugify(raw)}`;
-				// const heading = { level, text, id, raw };
-				// headings.push(heading);
-				return `<h${level} id="${id}">${text}</h${level}>\n`;
+				const id = `${prefix}${headingId(plainMarkdownHeading(this.parser, tokens))}`;
+				return `<h${depth} id="${id}">${text}</h${depth}>\n`;
 			}
 		}
 	};

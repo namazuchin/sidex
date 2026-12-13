@@ -6,7 +6,9 @@
 import '../common/markdownColors.js';
 import './media/markdown.css';
 
-import { Disposable } from '../../../../base/common/lifecycle.js';
+import { Disposable, DisposableStore } from '../../../../base/common/lifecycle.js';
+import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
+import { BuiltinFeature, isBuiltinFeatureEnabled } from '../../builtinFeatures/browser/builtinFeatures.js';
 import { CommandsRegistry } from '../../../../platform/commands/common/commands.js';
 import { IInstantiationService, ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
 import { IStorageService } from '../../../../platform/storage/common/storage.js';
@@ -124,4 +126,42 @@ CommandsRegistry.registerCommand('markdown.reopenAsPreview', _accessor => {
 
 CommandsRegistry.registerCommand('markdown.reopenAsSource', _accessor => {
 	// TODO: implement reopen as source
+});
+
+let enhancedPreview: DisposableStore | undefined;
+
+CommandsRegistry.registerCommand('sidex.markdown.showEnhancedPreview', accessor => {
+	const config = accessor.get(IConfigurationService);
+	if (!isBuiltinFeatureEnabled(config, BuiltinFeature.preview) || enhancedPreview) {
+		return;
+	}
+	const editor = accessor.get(IEditorService);
+	const lifetime = new DisposableStore();
+	const manager = lifetime.add(accessor.get(IInstantiationService).createInstance(MarkdownPreviewManager));
+	manager.showPreview(true, true);
+	if (!manager.hasActivePreview()) {
+		lifetime.dispose();
+		return;
+	}
+
+	enhancedPreview = lifetime;
+	const close = () => {
+		if (enhancedPreview === lifetime) {
+			enhancedPreview = undefined;
+			lifetime.dispose();
+		}
+	};
+	lifetime.add(manager.onDidClose(close));
+	lifetime.add(config.onDidChangeConfiguration(event => {
+		if (event.affectsConfiguration(BuiltinFeature.preview) && !isBuiltinFeatureEnabled(config, BuiltinFeature.preview)) {
+			close();
+		}
+	}));
+	lifetime.add(editor.onDidActiveEditorChange(() => {
+		if (!manager.hasActivePreview()) {
+			close();
+		} else if (editor.activeEditor?.resource?.path.endsWith('.md')) {
+			manager.showPreview(true, true);
+		}
+	}));
 });

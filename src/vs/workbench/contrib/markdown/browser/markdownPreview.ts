@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { localize } from '../../../../nls.js';
+import { Emitter } from '../../../../base/common/event.js';
 import { Disposable, DisposableStore } from '../../../../base/common/lifecycle.js';
 import { URI } from '../../../../base/common/uri.js';
 import { IEditorService, SIDE_GROUP } from '../../../services/editor/common/editorService.js';
@@ -16,6 +17,7 @@ import { ILogService } from '../../../../platform/log/common/log.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { ITextFileService } from '../../../services/textfile/common/textfiles.js';
 import { DEFAULT_MARKDOWN_STYLES, sanitizeMarkdownDocument } from './markdownDocumentRenderer.js';
+import { markedGfmHeadingIdPlugin } from './markedGfmHeadingIdPlugin.js';
 import * as marked from '../../../../base/common/marked/marked.js';
 
 const MARKDOWN_PREVIEW_VIEW_TYPE = 'sidex.markdown.preview';
@@ -49,6 +51,9 @@ export class MarkdownPreviewManager extends Disposable {
 	private readonly _previewDisposables = this._register(new DisposableStore());
 	private _debounceTimer: ReturnType<typeof setTimeout> | undefined;
 	private _currentResource: URI | undefined;
+	private _enhanced = false;
+	private readonly _onDidClose = this._register(new Emitter<void>());
+	readonly onDidClose = this._onDidClose.event;
 
 	constructor(
 		@IEditorService private readonly _editorService: IEditorService,
@@ -60,7 +65,7 @@ export class MarkdownPreviewManager extends Disposable {
 		super();
 	}
 
-	showPreview(side?: boolean): void {
+	showPreview(side?: boolean, enhanced = false): void {
 		const editor = this._editorService.activeEditor;
 		if (!editor) {
 			this._logService.warn('[Markdown Preview] No active editor');
@@ -73,6 +78,7 @@ export class MarkdownPreviewManager extends Disposable {
 			return;
 		}
 
+		this._enhanced = enhanced;
 		this._currentResource = resource;
 		this._createOrUpdateWebview(resource, side);
 	}
@@ -99,6 +105,7 @@ export class MarkdownPreviewManager extends Disposable {
 	private _createOrUpdateWebview(resource: URI, side?: boolean): void {
 		const title = localize('previewTitle', 'Preview: {0}', resource.path.split('/').pop() || resource.path);
 		const parentDir = URI.joinPath(resource, '..');
+		const localResourceRoots = this._enhanced ? [] : [parentDir];
 
 		if (!this._webviewInput) {
 			const initInfo: WebviewInitInfo = {
@@ -109,7 +116,7 @@ export class MarkdownPreviewManager extends Disposable {
 				},
 				contentOptions: {
 					allowScripts: false,
-					localResourceRoots: [parentDir]
+					localResourceRoots
 				},
 				extension: undefined
 			};
@@ -128,19 +135,22 @@ export class MarkdownPreviewManager extends Disposable {
 					this._webviewInput = undefined;
 					this._previewDisposables.clear();
 					this._currentResource = undefined;
+					this._onDidClose.fire();
 				})
 			);
 
-			const openFiles: string[] = JSON.parse(
-				this._storageService.get(PREVIEW_OPEN_FILES_KEY, StorageScope.WORKSPACE, '[]')
-			);
-			if (!openFiles.includes(resource.toString())) {
-				openFiles.push(resource.toString());
-				this._storageService.store(PREVIEW_OPEN_FILES_KEY, openFiles, StorageScope.WORKSPACE, StorageTarget.MACHINE);
+			if (!this._enhanced) {
+				const openFiles: string[] = JSON.parse(
+					this._storageService.get(PREVIEW_OPEN_FILES_KEY, StorageScope.WORKSPACE, '[]')
+				);
+				if (!openFiles.includes(resource.toString())) {
+					openFiles.push(resource.toString());
+					this._storageService.store(PREVIEW_OPEN_FILES_KEY, openFiles, StorageScope.WORKSPACE, StorageTarget.MACHINE);
+				}
 			}
 		} else {
 			this._webviewInput.setWebviewTitle(title);
-			this._webviewInput.webview.localResourcesRoot = [parentDir];
+			this._webviewInput.webview.localResourcesRoot = localResourceRoots;
 		}
 
 		this._renderContent();
@@ -197,10 +207,10 @@ export class MarkdownPreviewManager extends Disposable {
 		const baseDir = URI.joinPath(this._currentResource, '..');
 		const textModel = fileModel.textEditorModel;
 		const text = textModel.getValue();
-		const parsedHtml = new marked.Marked().parse(text) as string;
-		const htmlBody = sanitizeMarkdownDocument(rewriteImageSrcs(parsedHtml, baseDir), {
+		const parsedHtml = new marked.Marked(markedGfmHeadingIdPlugin({ unique: true })).parse(text) as string;
+		const htmlBody = sanitizeMarkdownDocument(this._enhanced ? parsedHtml : rewriteImageSrcs(parsedHtml, baseDir), {
 			allowRelativeLinkPaths: true,
-			allowedMediaProtocols: { override: ['http', 'https', 'data'] }
+			allowedMediaProtocols: { override: this._enhanced ? ['data'] : ['http', 'https', 'data'] }
 		});
 
 		const html = `<!DOCTYPE html>
@@ -208,7 +218,7 @@ export class MarkdownPreviewManager extends Disposable {
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: http: data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${this._enhanced ? 'data:' : 'https: http: data:'}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 	<style>
 		:root {
 			--vscode-editor-foreground: #d4d4d4;
@@ -241,9 +251,14 @@ export class MarkdownPreviewManager extends Disposable {
 		}
 	}
 
+	override dispose(): void {
+		this._closePreview();
+		super.dispose();
+	}
+
 	private _closePreview(): void {
 		if (this._webviewInput) {
-			if (this._currentResource) {
+			if (this._currentResource && !this._enhanced) {
 				const openFiles: string[] = JSON.parse(
 					this._storageService.get(PREVIEW_OPEN_FILES_KEY, StorageScope.WORKSPACE, '[]')
 				);

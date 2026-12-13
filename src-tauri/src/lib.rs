@@ -222,7 +222,7 @@ fn build_menu(
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("extensions", title("extensions", "Extensions"))
+            &MenuItemBuilder::with_id("extensions", title("extensions", "Built-in Features"))
                 .accelerator("CmdOrCtrl+Shift+X")
                 .build(app)?,
         )
@@ -537,8 +537,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .manage(AuthState::new())
-        .manage(Arc::new(commands::extensions::MarketplaceClientState::new()))
         .manage(Arc::new(TerminalStore::new()))
+        .manage(commands::builtin_ssh::BuiltinSshState::default())
         .manage(Arc::new(DebugAdapterStore::new()))
         .manage(Arc::new(DapClientStore::new()))
         .manage(Arc::new(LspState::new()))
@@ -790,6 +790,12 @@ pub fn run() {
             commands::get_cwd,
             commands::read_file_bytes,
             commands::realpath_file,
+            commands::markdown_image::paste_markdown_image,
+            commands::builtin_ssh::builtin_ssh_aliases,
+            commands::builtin_ssh::builtin_ssh_list,
+            commands::builtin_ssh::builtin_ssh_read,
+            commands::builtin_ssh::builtin_ssh_save,
+            commands::builtin_ssh::builtin_ssh_cancel,
             commands::write_file,
             commands::write_file_bytes,
             commands::read_dir,
@@ -931,9 +937,7 @@ pub fn run() {
             commands::git_submodule_init,
             commands::git_submodule_update,
             commands::git_tag,
-            commands::extension_platform_bootstrap,
             commands::extension_platform_status,
-            commands::extension_platform_restart,
             commands::extension_platform_stop,
             commands::extension_platform_init_data,
             commands::proxy_request,
@@ -977,16 +981,11 @@ pub fn run() {
             commands::watch_list,
             commands::watch_is_active,
             // Extensions
-            commands::install_extension,
-            commands::install_extension_from_url,
-            commands::uninstall_extension,
             commands::list_installed_extensions,
             commands::list_available_extensions,
             // Marketplace & contributions (sidex-extensions)
-            commands::extension_search_marketplace,
             commands::extension_get_contributions,
             // WASM extensions
-            commands::wasm_load_extension,
             commands::wasm_unload_extension,
             commands::wasm_list_extensions,
             commands::wasm_sync_document,

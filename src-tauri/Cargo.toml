@@ -85,6 +85,9 @@ futures-util = "0.3"
 
 # Extension API helpers
 arboard = "3"
+image = { version = "0.25", default-features = false, features = ["png"] }
+rustix = { version = "1", features = ["fs", "process"] }
+tempfile = "3"
 open = "5"
 url = "2"
 

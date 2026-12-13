@@ -1,6 +1,7 @@
 pub mod agent;
 pub mod auth;
 pub mod browser;
+pub mod builtin_ssh;
 pub mod chat_sessions;
 pub mod compress;
 pub mod context_format;
@@ -21,6 +22,7 @@ pub mod hooks;
 pub mod index;
 pub mod keymap;
 pub mod lsp;
+pub mod markdown_image;
 pub mod mcp;
 pub mod menu;
 pub mod models;

@@ -32,10 +32,9 @@ async function boot() {
 
 	if ((globalThis as any).__SIDEX_TAURI__) {
 		const { invoke } = await import('@tauri-apps/api/core');
-		const features = await invoke<{ ai: boolean; extensions: boolean; indexing: boolean }>('optional_features').catch(() => undefined);
+		const features = await invoke<{ ai: boolean; indexing: boolean }>('optional_features').catch(() => undefined);
 		(globalThis as any).__SIDEX_AI_ENABLED__ = features?.ai === true;
 		(globalThis as any).__SIDEX_INDEXING_ENABLED__ = features?.ai === true && features.indexing === true;
-		(globalThis as any).__SIDEX_EXTENSIONS_ENABLED__ = features?.extensions === true;
 	}
 
 	await Promise.all([
@@ -66,7 +65,6 @@ async function boot() {
 			SideXSearchService,
 			SideXSettingsService,
 			SideXThemeService,
-			SideXExtensionService,
 			SideXKeymapService,
 			SideXFileSystemProvider
 		} = await import('./vs/platform/sidex/common/sidexServices.js');
@@ -78,7 +76,6 @@ async function boot() {
 			search: new SideXSearchService(),
 			settings: new SideXSettingsService(),
 			theme: new SideXThemeService(),
-			extensions: new SideXExtensionService(),
 			keymap: new SideXKeymapService(),
 			fileSystem: new SideXFileSystemProvider()
 		};
@@ -134,6 +131,7 @@ async function boot() {
 			applicationName: 'sidex',
 			dataFolderName: '.sidex',
 			version: '1.110.0',
+			extensionsGallery: undefined,
 			linkProtectionTrustedDomains: ['https://github.com', 'https://*.github.com', 'https://*.githubusercontent.com']
 		},
 		settingsSyncOptions: {
@@ -159,7 +157,8 @@ async function boot() {
 			'update.showReleaseNotes': false,
 			'extensions.autoUpdate': false,
 			'extensions.autoCheckUpdates': false,
-			'extensions.autoRestart': true,
+			'extensions.autoRestart': false,
+			'extensions.ignoreRecommendations': true,
 			'workbench.settings.enableNaturalLanguageSearch': false,
 			'chat.editor.enabled': false,
 			'chat.commandCenter.enabled': false,

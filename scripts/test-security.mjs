@@ -35,6 +35,11 @@ const { Extensions } = await import('../src/vs/platform/configuration/common/con
 const { NullLogService } = await import('../src/vs/platform/log/common/log.js');
 const { Registry } = await import('../src/vs/platform/registry/common/platform.js');
 const { getResourceToLoad, loadLocalResource, WebviewResourceResponse } = await import('../src/vs/workbench/contrib/webview/browser/resourceLoading.js');
+const { BuiltinFeature, isBuiltinFeatureEnabled } = await import('../src/vs/workbench/contrib/builtinFeatures/browser/builtinFeatures.js');
+const { editMarkdown, markdownToc } = await import('../src/vs/workbench/contrib/builtinFeatures/browser/markdownEditing.js');
+const { Selection } = await import('../src/vs/editor/common/core/selection.js');
+const { Marked } = await import('../src/vs/base/common/marked/marked.js');
+const { markedGfmHeadingIdPlugin } = await import('../src/vs/workbench/contrib/markdown/browser/markedGfmHeadingIdPlugin.js');
 
 const log = new NullLogService();
 
@@ -89,4 +94,81 @@ test('WebView checks the canonical file before reading a local preview resource'
 	const result = await loadLocalResource(image, { roots: [root] }, { extUri }, files, log, CancellationToken.None);
 	assert.equal(result.type, WebviewResourceResponse.Type.Success);
 	assert.equal(read?.path, checkedFile.path);
+});
+
+test('each built-in feature requires its own explicit setting in the local user layer', () => {
+	const setting = new Map(Object.values(BuiltinFeature).map(key => [key, { workspaceValue: true, userRemoteValue: true }]));
+	const config = { inspect: key => setting.get(key) };
+	for (const key of Object.values(BuiltinFeature)) {
+		assert.equal(isBuiltinFeatureEnabled(config, key), false);
+	}
+	setting.set(BuiltinFeature.markdown, { userLocalValue: true });
+	assert.equal(isBuiltinFeatureEnabled(config, BuiltinFeature.markdown), true);
+	assert.equal(isBuiltinFeatureEnabled(config, BuiltinFeature.ssh), false);
+	setting.set(BuiltinFeature.markdown, { applicationValue: false, userLocalValue: true });
+	assert.equal(isBuiltinFeatureEnabled(config, BuiltinFeature.markdown), false);
+	setting.set(BuiltinFeature.markdown, { userLocalValue: 'true' });
+	assert.equal(isBuiltinFeatureEnabled(config, BuiltinFeature.markdown), false);
+});
+
+test('Markdown TOC follows rendered headings and ignores fenced code', () => {
+	const source = '# Title\n\n> ## A *word*\n\n## A word\n\n```md\n## Sample\n```\n\n# 日本語';
+	const toc = markdownToc(source, '\n');
+	assert.match(toc, /\[Title\]\(#title\)/);
+	assert.match(toc, /\[A word\]\(#a-word\)/);
+	assert.match(toc, /\[A word\]\(#a-word-1\)/);
+	assert.ok(toc.includes(encodeURIComponent('日本語')));
+	assert.doesNotMatch(toc, /Sample/);
+	const rendered = new Marked(markedGfmHeadingIdPlugin({ unique: true })).parse(source);
+	assert.match(rendered, /id="a-word"/);
+	assert.match(rendered, /id="a-word-1"/);
+});
+
+test('Markdown editing preserves non-Markdown, read-only, and fenced TOC marker text', () => {
+	let language = 'plaintext';
+	let readonly = false;
+	const source = '```md\n<!-- sidex-toc:start -->\nThe example\n<!-- sidex-toc:end -->\n```';
+	const edits = [];
+	const model = {
+		getLanguageId: () => language, getValue: () => source,
+		getLineContent: () => '  1. [ ] draft',
+		getLineMaxColumn: () => 15
+	};
+	const editor = {
+		getModel: () => model, getOption: () => readonly,
+		getSelection: () => new Selection(1, 1, 1, 1),
+		pushUndoStop() {},
+		executeEdits: (_, changes) => edits.push(...changes)
+	};
+	editMarkdown(editor, 'task');
+	language = 'markdown';
+	readonly = true;
+	editMarkdown(editor, 'task');
+	readonly = false;
+	editMarkdown(editor, 'toc');
+	assert.equal(edits.length, 0);
+	editMarkdown(editor, 'task');
+	assert.equal(edits[0].text, '  1. [x] draft');
+});
+
+test('Markdown editing replaces an existing TOC block and keeps the document line endings', () => {
+	const source = '# Draft\r\n\r\n<!-- sidex-toc:start -->\r\n\r\n- Old entry\r\n\r\n<!-- sidex-toc:end -->\r\n\r\nParagraph';
+	const edits = [];
+	const model = {
+		getLanguageId: () => 'markdown', getValue: () => source, getEOL: () => '\r\n',
+		getPositionAt: offset => {
+			const lines = source.slice(0, offset).split('\r\n');
+			return { lineNumber: lines.length, column: lines.at(-1).length + 1 };
+		}
+	};
+	editMarkdown({
+		getModel: () => model, getOption: () => false,
+		getSelection: () => new Selection(1, 1, 1, 1),
+		pushUndoStop() {},
+		executeEdits: (_, changes) => edits.push(...changes)
+	}, 'toc');
+	assert.equal(edits.length, 1);
+	assert.equal(edits[0].range.startLineNumber, 3);
+	assert.equal(edits[0].range.endLineNumber, 7);
+	assert.equal(edits[0].text, '<!-- sidex-toc:start -->\r\n\r\n- [Draft](#draft)\r\n\r\n<!-- sidex-toc:end -->');
 });

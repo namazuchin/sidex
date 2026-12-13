@@ -107,7 +107,7 @@ const menu = {
 	copy_line_up: '行を上にコピー', copy_line_down: '行を下にコピー', move_line_up: '行を上に移動', move_line_down: '行を下に移動',
 	add_cursor_above: '上にカーソルを追加', add_cursor_below: '下にカーソルを追加', select_all_occurrences: '出現箇所をすべて選択',
 	command_palette: 'コマンド パレット…', open_view: 'ビューを開く…', explorer: 'エクスプローラー', search: '検索',
-	source_control: 'ソース管理', debug: '実行とデバッグ', extensions: '拡張機能', problems: '問題', output: '出力',
+	source_control: 'ソース管理', debug: '実行とデバッグ', extensions: '内蔵機能', problems: '問題', output: '出力',
 	terminal: 'ターミナル', debug_console: 'デバッグ コンソール', toggle_fullscreen: '全画面表示を切り替える',
 	zoom_in: '拡大', zoom_out: '縮小', reset_zoom: 'ズームをリセット',
 	back: '戻る', forward: '進む', go_to_file: 'ファイルに移動…', go_to_symbol: 'ワークスペース内のシンボルに移動…',

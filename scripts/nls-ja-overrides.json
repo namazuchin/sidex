@@ -318,5 +318,147 @@
       "&&Reload",
       "再読み込み(&&R)"
     ]
+  },
+  "vs/workbench/contrib/builtinFeatures/browser/builtinFeatures.contribution": {
+    "markdownEditing": [
+      "Markdown editing",
+      "Markdown 編集"
+    ],
+    "markdownEditingDetail": [
+      "Format Markdown, edit lists and tasks, and insert or update a table of contents.",
+      "Markdown の書式設定、リストとタスクの編集、目次の挿入・更新を行います。"
+    ],
+    "markdownPreview": [
+      "Enhanced Markdown preview",
+      "拡張 Markdown プレビュー"
+    ],
+    "markdownPreviewDetail": [
+      "Open a split preview that follows the active Markdown document and blocks external resources.",
+      "編集中の Markdown に追従し、外部リソースを遮断する分割プレビューを表示します。"
+    ],
+    "pasteImage": [
+      "Paste image",
+      "画像の貼り付け"
+    ],
+    "pasteImageDetail": [
+      "Save a clipboard image beside the Markdown document and insert a relative link.",
+      "クリップボードの画像を Markdown 文書の隣に保存し、相対リンクを挿入します。"
+    ],
+    "remoteSsh": [
+      "Remote SSH",
+      "リモート SSH"
+    ],
+    "remoteSshDetail": [
+      "Browse and edit remote text files with macOS OpenSSH and an existing host alias.",
+      "macOS の OpenSSH と設定済みホストエイリアスを使い、リモートのテキストファイルを参照・編集します。"
+    ],
+    "builtinFeatures": [
+      "Built-in Features",
+      "内蔵機能"
+    ],
+    "enabled": [
+      "On",
+      "オン"
+    ],
+    "disabled": [
+      "Off",
+      "オフ"
+    ],
+    "saveFailed": [
+      "Could not save the setting for {0}.",
+      "{0}の設定を保存できませんでした。"
+    ]
+  },
+  "vs/workbench/contrib/builtinFeatures/browser/builtinFeatureActions": {
+    "markdownCategory": [
+      "Markdown",
+      "Markdown"
+    ],
+    "bold": [
+      "Toggle Bold",
+      "太字の切り替え"
+    ],
+    "italic": [
+      "Toggle Italic",
+      "斜体の切り替え"
+    ],
+    "list": [
+      "Toggle List Items",
+      "リスト項目の切り替え"
+    ],
+    "task": [
+      "Toggle or Create Task Items",
+      "タスク項目の切り替え・作成"
+    ],
+    "toc": [
+      "Insert or Update Table of Contents",
+      "目次の挿入・更新"
+    ],
+    "openEnhanced": [
+      "Open Enhanced Preview to the Side",
+      "拡張プレビューを横に開く"
+    ],
+    "pasteImage": [
+      "Paste Clipboard Image",
+      "クリップボードの画像を貼り付け"
+    ],
+    "localFolder": [
+      "Open a local folder and save the Markdown document before pasting an image.",
+      "ローカルフォルダーを開き、Markdown 文書を保存してから画像を貼り付けてください。"
+    ],
+    "imageAlt": [
+      "Image",
+      "画像"
+    ],
+    "imageSaved": [
+      "Saved {0}. Insert its link manually.",
+      "{0} を保存しました。リンクを手動で挿入してください。"
+    ],
+    "pasteFailed": [
+      "Could not save a clipboard image beside this document.",
+      "クリップボードの画像を文書の隣に保存できませんでした。"
+    ],
+    "browseSsh": [
+      "Browse Remote SSH",
+      "リモート SSH を参照"
+    ],
+    "saveSsh": [
+      "Save Remote SSH File",
+      "リモート SSH ファイルを保存"
+    ],
+    "sshCategory": [
+      "Remote SSH",
+      "リモート SSH"
+    ]
+  },
+  "vs/workbench/contrib/builtinFeatures/browser/remoteSsh": {
+    "pickAlias": [
+      "Select an SSH host alias from your user SSH configuration",
+      "ユーザーの SSH 設定からホストエイリアスを選択"
+    ],
+    "remoteFolder": [
+      "Absolute path to the remote folder",
+      "リモートフォルダーの絶対パス"
+    ],
+    "remoteDraft": [
+      "Opened a remote draft. Use “Save Remote SSH File” to write it back.",
+      "リモートファイルを下書きとして開きました。「リモート SSH ファイルを保存」で書き戻せます。"
+    ],
+    "sshOpenFailed": [
+      "Could not open the SSH folder or file. Check the host key, permissions, and the UTF-8 file size limit.",
+      "SSH フォルダーまたはファイルを開けませんでした。ホスト鍵、アクセス権、UTF-8 ファイルのサイズ制限を確認してください。"
+    ],
+    "noDraft": [
+      "Open a remote file with “Browse Remote SSH” first.",
+      "先に「リモート SSH を参照」でファイルを開いてください。"
+    ],
+    "savedRemote": [
+      "Saved the remote file.",
+      "リモートファイルを保存しました。"
+    ],
+    "sshSaveFailed": [
+      "Could not save the remote file. The host may have changed the file or rejected the write.",
+      "リモートファイルを保存できませんでした。ファイルが変更されたか、ホストが書き込みを拒否した可能性があります。"
+    ]
   }
 }

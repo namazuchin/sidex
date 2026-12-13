@@ -8,6 +8,7 @@ use tauri::State;
 #[derive(Clone, serde::Serialize)]
 pub struct OptionalFeatures {
     pub ai: bool,
+    #[serde(skip)]
     pub extensions: bool,
     pub indexing: bool,
 }
@@ -15,6 +16,21 @@ pub struct OptionalFeatures {
 #[tauri::command]
 pub fn optional_features(state: State<'_, OptionalFeatures>) -> OptionalFeatures {
     state.inner().clone()
+}
+
+/// Built-in feature IPC reads the same default-profile settings as the workbench.
+/// A workspace settings file or IPC argument cannot enable these operations.
+pub(crate) fn require_user_feature(app: &tauri::AppHandle, key: &str) -> Result<(), String> {
+    let path = super::os::resolve_user_data_dir(app)?.join("User").join("settings.json");
+    let enabled = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| parse_jsonc(&text).ok())
+        .and_then(|settings| settings.get(key).and_then(Value::as_bool));
+    if enabled == Some(true) {
+        Ok(())
+    } else {
+        Err("built-in feature is disabled in user settings".to_string())
+    }
 }
 
 pub struct SettingsStore {
@@ -42,7 +58,7 @@ impl SettingsStore {
         };
         OptionalFeatures {
             ai: enabled("sidex.ai.enabled"),
-            extensions: enabled("sidex.extensions.enabled"),
+            extensions: false,
             indexing: enabled("sidex.indexing.autoIndex"),
         }
     }
