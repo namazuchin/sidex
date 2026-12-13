@@ -12,24 +12,12 @@ fi
 
 mkdir -p "$EXTENSIONS_DIR"
 
-VSCODE_CANDIDATES=(
-  "/Applications/Visual Studio Code.app/Contents/Resources/app/extensions"
-  "/Applications/Cursor.app/Contents/Resources/app/extensions"
-  "/usr/share/code/resources/app/extensions"
-  "/usr/lib/code/extensions"
-  "/opt/visual-studio-code/resources/app/extensions"
-  "$HOME/.vscode/extensions"
-)
-
-for candidate in "${VSCODE_CANDIDATES[@]}"; do
-  if [[ -d "$candidate" && "$(ls -A "$candidate" 2>/dev/null | wc -l)" -gt 10 ]]; then
-    echo "Found VSCode extensions at: $candidate"
-    echo "Copying built-in extensions..."
-    cp -r "$candidate"/. "$EXTENSIONS_DIR/"
-    echo "Copied $(ls "$EXTENSIONS_DIR" | wc -l | tr -d ' ') extensions."
-    exit 0
-  fi
-done
+VS_CODE_EXTENSIONS="/Applications/Visual Studio Code.app/Contents/Resources/app/extensions"
+if [[ -d "$VS_CODE_EXTENSIONS" && "$(ls -A "$VS_CODE_EXTENSIONS" | wc -l)" -gt 10 ]]; then
+  echo "Copying built-in extensions from $VS_CODE_EXTENSIONS"
+  cp -r "$VS_CODE_EXTENSIONS"/. "$EXTENSIONS_DIR/"
+  exit 0
+fi
 
 echo "No local VSCode installation found. Downloading from GitHub..."
 

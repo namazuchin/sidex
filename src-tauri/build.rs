@@ -15,7 +15,6 @@ fn main() {
             "shellIntegration-login.zsh",
             "shellIntegration-bash.sh",
             "shellIntegration.fish",
-            "shellIntegration.ps1",
         ];
 
         for file in &shell_files {

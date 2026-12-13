@@ -1,0 +1,31 @@
+.sidex-builtin-features {
+	overflow: auto;
+}
+
+.sidex-builtin-features label {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 12px 16px;
+	border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border);
+	cursor: pointer;
+}
+
+.sidex-builtin-features label > span {
+	display: grid;
+	gap: 4px;
+}
+
+.sidex-builtin-features input {
+	flex: none;
+	accent-color: var(--vscode-focusBorder);
+}
+
+.sidex-builtin-features input:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 2px;
+}
+
+.sidex-builtin-features .sidex-feature-status {
+	color: var(--vscode-descriptionForeground);
+}

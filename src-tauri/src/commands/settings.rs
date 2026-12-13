@@ -5,6 +5,52 @@ use serde_json::Value;
 use sidex_settings::{modify_jsonc, parse_jsonc, Settings};
 use tauri::State;
 
+#[derive(Clone, serde::Serialize)]
+pub struct OptionalFeatures {
+    pub ai: bool,
+    #[serde(skip)]
+    pub extensions: bool,
+    pub indexing: bool,
+}
+
+#[tauri::command]
+pub fn optional_features(state: State<'_, OptionalFeatures>) -> OptionalFeatures {
+    state.inner().clone()
+}
+
+/// Built-in feature IPC reads the same default-profile settings as the workbench.
+/// A workspace settings file or IPC argument cannot enable these operations.
+pub(crate) fn require_user_feature(app: &tauri::AppHandle, key: &str) -> Result<(), String> {
+    let path = super::os::resolve_user_data_dir(app)?.join("User").join("settings.json");
+    let enabled = std::fs::read_to_string(path)
+        .ok()
+        .is_some_and(|text| user_feature_enabled(&text, key));
+    if enabled {
+        Ok(())
+    } else {
+        Err("built-in feature is disabled in user settings".to_string())
+    }
+}
+
+fn user_feature_enabled(text: &str, key: &str) -> bool {
+    parse_jsonc(text)
+        .ok()
+        .and_then(|settings| settings.get(key).and_then(Value::as_bool))
+        == Some(true)
+}
+
+#[cfg(test)]
+#[test]
+fn builtin_ssh_requires_a_literal_true_in_user_settings() {
+    const KEY: &str = "sidex.features.remoteSsh";
+    assert!(!user_feature_enabled("{}", KEY));
+    assert!(!user_feature_enabled(r#"{"sidex.features.remoteSsh": false}"#, KEY));
+    assert!(!user_feature_enabled(r#"{"sidex.features.remoteSsh": "true"}"#, KEY));
+    assert!(!user_feature_enabled(r#"{"settings": {"sidex.features.remoteSsh": true}}"#, KEY));
+    assert!(!user_feature_enabled(r#"{"sidex.features.remoteSsh": true"#, KEY));
+    assert!(user_feature_enabled(r#"{"sidex.features.remoteSsh": true}"#, KEY));
+}
+
 pub struct SettingsStore {
     pub(crate) inner: RwLock<Settings>,
     /// Path of the user settings.json — set during app startup so user-scope
@@ -17,6 +63,21 @@ impl SettingsStore {
         Self {
             inner: RwLock::new(Settings::new()),
             user_path: RwLock::new(None),
+        }
+    }
+
+    pub fn optional_features(&self) -> OptionalFeatures {
+        let enabled = |key: &str| {
+            self.inner
+                .read()
+                .ok()
+                .and_then(|settings| settings.user_layer().get(key).and_then(Value::as_bool))
+                == Some(true)
+        };
+        OptionalFeatures {
+            ai: enabled("sidex.ai.enabled"),
+            extensions: false,
+            indexing: enabled("sidex.indexing.autoIndex"),
         }
     }
 

@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { parseLinkedText } from '../../../../../base/common/linkedText.js';
 import { Action, IAction } from '../../../../../base/common/actions.js';
 import { disposableTimeout } from '../../../../../base/common/async.js';
 import { decodeBase64 } from '../../../../../base/common/buffer.js';
@@ -190,7 +191,12 @@ export class TerminalNotificationHandler extends Disposable {
 	}
 
 	private _sanitizeOsc99MessageText(text: string): string {
-		return text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1');
+		let plain = parseLinkedText(text).toString();
+		while (plain !== text) {
+			text = plain;
+			plain = parseLinkedText(text).toString();
+		}
+		return plain;
 	}
 
 	private _getOrCreateOsc99State(id: string | undefined): IOsc99NotificationState {
@@ -460,7 +466,7 @@ export class TerminalNotificationHandler extends Disposable {
 		const hasTitle = title.trim().length > 0;
 		const hasBody = body.trim().length > 0;
 		if (hasTitle && hasBody) {
-			return `${title}: ${body}`;
+			return this._sanitizeOsc99MessageText(`${title}: ${body}`);
 		}
 		if (hasTitle) {
 			return title;

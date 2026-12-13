@@ -80,7 +80,6 @@ import './mainThreadSecretState.js';
 import './mainThreadDataChannels.js';
 import './mainThreadMeteredConnection.js';
 import './mainThreadBrowsers.js';
-import '../../contrib/extensions/browser/tauriExtensionHost.contribution.js';
 
 export class ExtensionPoints implements IWorkbenchContribution {
 	static readonly ID = 'workbench.contrib.extensionPoints';

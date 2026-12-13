@@ -159,7 +159,7 @@ pre code {
 
 const defaultAllowedLinkProtocols = Object.freeze([Schemas.http, Schemas.https]);
 
-function sanitize(documentContent: string, sanitizerConfig: MarkdownDocumentSanitizerConfig | undefined): TrustedHTML {
+export function sanitizeMarkdownDocument(documentContent: string, sanitizerConfig: MarkdownDocumentSanitizerConfig | undefined): TrustedHTML {
 	return sanitizeHtml(documentContent, {
 		allowedLinkProtocols: {
 			override: sanitizerConfig?.allowedLinkProtocols?.override ?? defaultAllowedLinkProtocols
@@ -240,7 +240,7 @@ export async function renderMarkdownDocument(
 	);
 
 	const raw = await raceCancellationError(m.parse(text, { async: true }), token ?? CancellationToken.None);
-	return sanitize(raw, options?.sanitizerConfig);
+	return sanitizeMarkdownDocument(raw, options?.sanitizerConfig);
 }
 
 namespace MarkedHighlight {

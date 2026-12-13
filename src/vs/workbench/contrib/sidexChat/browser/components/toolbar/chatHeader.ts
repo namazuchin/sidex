@@ -1,3 +1,4 @@
+import { localize } from '../../../../../../nls.js';
 import { Component, DOM, $ } from '../base.js';
 import { Emitter, Event } from '../../../../../../base/common/event.js';
 import { Codicon } from '../../../../../../base/common/codicons.js';
@@ -65,7 +66,7 @@ export class ChatHeader extends Component {
 
 		// + New Chat (left side)
 		const newBtn = this.append('button', 'sc-header-btn');
-		newBtn.title = 'New Chat';
+		newBtn.title = localize('newChat', 'New Chat');
 		newBtn.appendChild(icon(Codicon.add));
 		this.on(newBtn, 'click', () => this._onNewChat.fire());
 
@@ -73,7 +74,7 @@ export class ChatHeader extends Component {
 		this._searchBar = this.append('div', 'sc-header-search');
 		this._searchInput = DOM.append(this._searchBar, $('input.sc-header-search-input')) as HTMLInputElement;
 		this._searchInput.type = 'text';
-		this._searchInput.placeholder = 'Search chats...';
+		this._searchInput.placeholder = localize('searchChats', 'Search chats...');
 
 		// History dropdown panel (child of search bar for positioning)
 		this._historyPanel = DOM.append(this._searchBar, $('div.sc-history-panel'));
@@ -82,11 +83,11 @@ export class ChatHeader extends Component {
 		// Item context menu (shared, repositioned per item)
 		this._itemContextMenu = DOM.append(this._historyPanel, $('div.sc-item-context-menu'));
 		const contextActions: Array<{ id: string; label: string; codicon: ThemeIcon }> = [
-			{ id: 'pin', label: 'Pin', codicon: Codicon.pin },
-			{ id: 'archive', label: 'Archive', codicon: Codicon.archive },
+			{ id: 'pin', label: localize('pin', 'Pin'), codicon: Codicon.pin },
+			{ id: 'archive', label: localize('archive', 'Archive'), codicon: Codicon.archive },
 			{ id: 'separator', label: '', codicon: Codicon.dash },
-			{ id: 'rename', label: 'Rename', codicon: Codicon.edit },
-			{ id: 'delete', label: 'Delete', codicon: Codicon.trashcan },
+			{ id: 'rename', label: localize('rename', 'Rename'), codicon: Codicon.edit },
+			{ id: 'delete', label: localize('delete', 'Delete'), codicon: Codicon.trashcan },
 		];
 		for (const action of contextActions) {
 			if (action.id === 'separator') {
@@ -253,11 +254,11 @@ export class ChatHeader extends Component {
 			moreBtn.title = 'More';
 			moreBtn.appendChild(icon(Codicon.ellipsis));
 			const pinBtn = DOM.append(actions, $('button.sc-history-action-btn'));
-			pinBtn.title = 'Pin';
+			pinBtn.title = localize('pin', 'Pin');
 			pinBtn.appendChild(icon(Codicon.pin));
 			if (s.pinned) { pinBtn.classList.add('active'); }
 			const archiveBtn = DOM.append(actions, $('button.sc-history-action-btn'));
-			archiveBtn.title = 'Archive';
+			archiveBtn.title = localize('archive', 'Archive');
 			archiveBtn.appendChild(icon(Codicon.archive));
 
 			this.on(pinBtn, 'click', (e) => {

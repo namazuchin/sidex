@@ -1,6 +1,7 @@
 name: Tests
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
@@ -10,6 +11,9 @@ on:
       - "sidex-extension-sdk/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "src/**"
+      - "scripts/test-security.mjs"
+      - "package*.json"
   pull_request:
     branches: [main]
     paths:
@@ -19,49 +23,174 @@ on:
       - "sidex-extension-sdk/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "src/**"
+      - "public/**"
+      - "extensions/**"
+      - "index.html"
+      - "vite.config.ts"
+      - "scripts/generate-extension-meta.js"
+      - "scripts/postbuild.js"
+      - "scripts/smoke-native-window.m"
+      - "scripts/test-security.mjs"
+      - "scripts/vite-plugin-nls.ts"
+      - "package*.json"
+
+permissions:
+  contents: read
 
 env:
   RUST_BACKTRACE: 1
   CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_BUILD_JOBS: 2
 
 concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  rust-test:
-    name: cargo test (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-22.04
-          - os: macos-latest
-          - os: windows-latest
+  frontend:
+    name: Vite production build and SideX.app (arm64)
+    if: github.event_name == 'pull_request' && github.repository == 'namazuchin/sidex'
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-    runs-on: ${{ matrix.os }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install locked frontend dependencies
+        run: |
+          test "$(uname -m)" = arm64
+          df -h .
+          npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Build production frontend
+        timeout-minutes: 8
+        env:
+          SIDEX_VITE_HEAP_MB: '4096'
+        run: /usr/bin/time -l npm run build
+
+      - name: Verify frontend bundle
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync, statSync } from 'node:fs';
+
+          const html = readFileSync('dist/index.html', 'utf8');
+          const entry = html.match(/<script\b(?=[^>]*\btype="module")[^>]*\bsrc="\/(assets\/[^"]+\.js)"/)?.[1];
+          assert.ok(entry, 'Missing the compiled HTML module entry');
+          for (const file of [
+            entry, 'assets/editorWorker.js', 'assets/textMateWorker.js', 'assets/nls.js',
+            'builtin-extensions.js', 'extensions-meta.json', 'webview-pre/index.html',
+            'webview-pre/service-worker.js'
+          ]) {
+            assert.ok(statSync(`dist/${file}`).size > 0, `Empty bundle file: ${file}`);
+          }
+          const messages = JSON.parse(readFileSync('dist/nls.messages.json', 'utf8'));
+          const japanese = JSON.parse(readFileSync('dist/nls/ja.json', 'utf8'));
+          assert.ok(Array.isArray(messages) && messages.length > 0, 'Missing compiled NLS entries');
+          assert.ok(Object.keys(japanese.messages).length > 0, 'Missing bundled Japanese messages');
+          JS
+          df -h .
+
+      - name: Install Rust stable for the app bundle
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 4
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Link and bundle SideX.app
+        timeout-minutes: 24
+        env:
+          CARGO_INCREMENTAL: '0'
+        run: |
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/sidex-native-target"
+          trap 'df -h "$RUNNER_TEMP"' EXIT
+          df -h "$RUNNER_TEMP"
+          npm run tauri -- --version
+          # The dev profile keeps the native check bounded. Tauri build embeds dist.
+          /usr/bin/time -l npm run tauri -- build --debug --ci --no-sign \
+            --target aarch64-apple-darwin --bundles app \
+            --config '{"build":{"beforeBuildCommand":null},"bundle":{"createUpdaterArtifacts":false}}' \
+            -- --locked
+
+      - name: Verify the arm64 app bundle
+        run: |
+          output="$RUNNER_TEMP/sidex-native-target/aarch64-apple-darwin/debug/bundle"
+          app="$output/macos/SideX.app"
+          plist="$app/Contents/Info.plist"
+          binary="$app/Contents/MacOS/SideX"
+          resources="$app/Contents/Resources"
+          plist_value() { /usr/bin/plutil -extract "$1" raw -o - "$plist"; }
+
+          /usr/bin/plutil -lint "$plist"
+          test "$(plist_value CFBundleIdentifier)" = dev.sidex.app
+          test "$(plist_value CFBundlePackageType)" = APPL
+          test "$(plist_value CFBundleExecutable)" = SideX
+          test "$(plist_value CFBundleShortVersionString)" = "$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          test -n "$(plist_value NSDocumentsFolderUsageDescription)"
+          test -x "$binary"
+          test "$(/usr/bin/lipo -archs "$binary")" = arm64
+          test -s "$resources/$(plist_value CFBundleIconFile)"
+          test -s "$resources/shell-integration/shellIntegration-rc.zsh"
+          test -s "$resources/extension-host/server.cjs"
+          test -z "$(find "$output" -type f \( -name '*.dmg' -o -name '*.app.tar.gz' \) -print -quit)"
+          du -sh "$app"
+
+      - name: Observe the packaged native window
+        timeout-minutes: 1
+        run: |
+          if [[ -e .env || -L .env ]]; then
+            echo "UNVERIFIED: a project environment file would be read at startup."
+            exit 1
+          fi
+          scratch="$(mktemp -d "$RUNNER_TEMP/sidex-window-smoke.XXXXXX")"
+          mkdir "$scratch/home" "$scratch/tmp"
+          /usr/bin/xcrun clang -fobjc-arc -Wall -Wextra -Werror \
+            -framework Foundation -framework CoreGraphics \
+            scripts/smoke-native-window.m -o "$scratch/observe"
+          binary="$RUNNER_TEMP/sidex-native-target/aarch64-apple-darwin/debug/bundle/macos/SideX.app/Contents/MacOS/SideX"
+          "$scratch/observe" "$binary" "$scratch"
+
+  rust-test:
+    name: cargo test (aarch64-apple-darwin)
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Linux system dependencies
-        if: runner.os == 'Linux'
+      - name: Verify Apple Silicon build prerequisites
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev \
-            libgtk-3-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev \
-            libssl-dev
+          test "$(uname -m)" = arm64
+          xcode-select -p
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      - name: Run focused security tests
+        run: npm run test:security
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
-          workspaces: "./src-tauri -> target"
-          key: test-${{ matrix.os }}
+          workspaces: ". -> target"
+          key: test-aarch64-apple-darwin
 
-      - name: Run tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Run app tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --target aarch64-apple-darwin
+
+      - name: Test SSH fixtures and rejection before opening transport
+        run: cargo test --locked --target aarch64-apple-darwin -p sidex-remote --lib ssh::tests

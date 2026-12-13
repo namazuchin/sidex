@@ -852,7 +852,7 @@ export class WorkspaceConfiguration extends Disposable {
 		if (this._workspaceIdentifier) {
 			await this._workspaceConfiguration.load(this._workspaceIdentifier, {
 				scopes: WORKSPACE_SCOPES,
-				skipRestricted: this.isUntrusted()
+				skipRestricted: this.isUntrusted(), skipUnregistered: this.isUntrusted()
 			});
 		}
 	}
@@ -886,7 +886,7 @@ export class WorkspaceConfiguration extends Disposable {
 	reparseWorkspaceSettings(): ConfigurationModel {
 		this._workspaceConfiguration.reparseWorkspaceSettings({
 			scopes: WORKSPACE_SCOPES,
-			skipRestricted: this.isUntrusted()
+			skipRestricted: this.isUntrusted(), skipUnregistered: this.isUntrusted()
 		});
 		return this.getConfiguration();
 	}
@@ -903,7 +903,7 @@ export class WorkspaceConfiguration extends Disposable {
 			);
 			await fileServiceBasedWorkspaceConfiguration.load(workspaceIdentifier, {
 				scopes: WORKSPACE_SCOPES,
-				skipRestricted: this.isUntrusted()
+				skipRestricted: this.isUntrusted(), skipUnregistered: this.isUntrusted()
 			});
 			this.doInitialize(fileServiceBasedWorkspaceConfiguration);
 			this.onDidWorkspaceConfigurationChange(false, true);
@@ -1262,7 +1262,7 @@ export class FolderConfiguration extends Disposable {
 		this.cachedFolderConfiguration = new CachedFolderConfiguration(
 			workspaceFolder.uri,
 			configFolderRelativePath,
-			{ scopes: this.scopes, skipRestricted: this.isUntrusted() },
+			{ scopes: this.scopes, skipRestricted: this.isUntrusted(), skipUnregistered: this.isUntrusted() },
 			configurationCache,
 			logService
 		);
@@ -1295,7 +1295,7 @@ export class FolderConfiguration extends Disposable {
 	reparse(): ConfigurationModel {
 		const configurationModel = this.folderConfiguration.reparse({
 			scopes: this.scopes,
-			skipRestricted: this.isUntrusted()
+			skipRestricted: this.isUntrusted(), skipUnregistered: this.isUntrusted()
 		});
 		this.updateCache();
 		return configurationModel;
@@ -1330,7 +1330,7 @@ export class FolderConfiguration extends Disposable {
 			this.configurationFolder.toString(),
 			settingsResource,
 			standAloneConfigurationResources,
-			{ scopes: this.scopes, skipRestricted: this.isUntrusted() },
+			{ scopes: this.scopes, skipRestricted: this.isUntrusted(), skipUnregistered: this.isUntrusted() },
 			fileService,
 			uriIdentityService,
 			logService

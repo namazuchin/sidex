@@ -37,60 +37,6 @@ struct TerminalExitEvent {
     exit_code: i32,
 }
 
-pub(crate) fn resolve_windows_shell() -> String {
-    for candidate in ["pwsh.exe", "powershell.exe"] {
-        if let Ok(path) = which::which(candidate) {
-            return path.to_string_lossy().to_string();
-        }
-    }
-
-    std::env::var("COMSPEC").unwrap_or_else(|_| "powershell.exe".to_string())
-}
-
-#[cfg(target_os = "windows")]
-fn is_git_bash_path(path: &std::path::Path) -> bool {
-    let normalized = path.to_string_lossy().replace('/', "\\").to_lowercase();
-    normalized.ends_with("\\git\\bin\\bash.exe")
-        || normalized.ends_with("\\git\\usr\\bin\\bash.exe")
-}
-
-#[cfg(target_os = "windows")]
-fn resolve_git_bash() -> Option<String> {
-    let mut candidates = Vec::new();
-
-    for key in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
-        if let Some(root) = std::env::var_os(key) {
-            let root = std::path::PathBuf::from(root);
-            candidates.push(root.join("Git").join("bin").join("bash.exe"));
-            candidates.push(root.join("Git").join("usr").join("bin").join("bash.exe"));
-            candidates.push(
-                root.join("Programs")
-                    .join("Git")
-                    .join("bin")
-                    .join("bash.exe"),
-            );
-            candidates.push(
-                root.join("Programs")
-                    .join("Git")
-                    .join("usr")
-                    .join("bin")
-                    .join("bash.exe"),
-            );
-        }
-    }
-
-    if let Some(path) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&path) {
-            candidates.push(dir.join("bash.exe"));
-        }
-    }
-
-    candidates
-        .into_iter()
-        .find(|path| path.exists() && is_git_bash_path(path))
-        .map(|path| path.to_string_lossy().to_string())
-}
-
 #[tauri::command]
 #[allow(
     clippy::too_many_lines,
@@ -121,50 +67,16 @@ pub fn terminal_spawn(
         })
         .map_err(|e| format!("Failed to open PTY: {e}"))?;
 
-    #[allow(unused_mut)]
-    let mut shell_path = shell.unwrap_or_else(|| {
-        if cfg!(target_os = "windows") {
-            resolve_windows_shell()
-        } else {
-            std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".to_string())
-        }
-    });
-
-    #[cfg(target_os = "windows")]
-    if std::path::Path::new(&shell_path)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.eq_ignore_ascii_case("bash.exe"))
-        && !is_git_bash_path(std::path::Path::new(&shell_path))
-    {
-        if let Some(git_bash) = resolve_git_bash() {
-            shell_path = git_bash;
-        }
-    }
-
-    if !cfg!(target_os = "windows") {
-        let path = std::path::Path::new(&shell_path);
-        if !path.exists() {
-            let fallbacks = ["/bin/zsh", "/bin/bash", "/bin/sh"];
-            for fb in &fallbacks {
-                if std::path::Path::new(fb).exists() {
-                    return terminal_spawn(
-                        app,
-                        state,
-                        Some(fb.to_string()),
-                        args,
-                        cwd,
-                        env,
-                        cols,
-                        rows,
-                    );
-                }
-            }
-            return Err(format!(
-                "Shell '{shell_path}' not found, and no fallback shell available"
-            ));
-        }
-    }
+    let shell_path = shell.unwrap_or_else(get_default_shell);
+    let shell_path = if std::path::Path::new(&shell_path).exists() {
+        shell_path
+    } else {
+        ["/bin/zsh", "/bin/bash", "/bin/sh"]
+            .into_iter()
+            .find(|path| std::path::Path::new(path).exists())
+            .ok_or_else(|| format!("Shell '{shell_path}' not found, and no fallback shell available"))?
+            .to_string()
+    };
 
     let mut cmd = CommandBuilder::new(&shell_path);
 
@@ -192,27 +104,7 @@ pub fn terminal_spawn(
     if let Ok(home) = std::env::var("HOME") {
         cmd.env("HOME", &home);
     }
-    if cfg!(target_os = "windows") {
-        if let Ok(profile) = std::env::var("USERPROFILE") {
-            cmd.env("USERPROFILE", &profile);
-            if std::env::var("HOME").is_err() {
-                cmd.env("HOME", &profile);
-            }
-        }
-        for key in &[
-            "USERNAME",
-            "APPDATA",
-            "LOCALAPPDATA",
-            "HOMEDRIVE",
-            "HOMEPATH",
-            "COMSPEC",
-            "SystemRoot",
-        ] {
-            if let Ok(val) = std::env::var(key) {
-                cmd.env(key, &val);
-            }
-        }
-    } else if let Ok(user) = std::env::var("USER") {
+    if let Ok(user) = std::env::var("USER") {
         cmd.env("USER", &user);
     }
     if let Ok(path) = std::env::var("PATH") {
@@ -220,7 +112,7 @@ pub fn terminal_spawn(
     }
     if let Ok(lang) = std::env::var("LANG") {
         cmd.env("LANG", &lang);
-    } else if !cfg!(target_os = "windows") {
+    } else {
         cmd.env("LANG", "en_US.UTF-8");
     }
 
@@ -416,21 +308,11 @@ pub fn terminal_get_pid(
 }
 
 fn home_dir_string() -> Option<String> {
-    if cfg!(target_os = "windows") {
-        std::env::var("USERPROFILE")
-            .ok()
-            .or_else(|| std::env::var("HOME").ok())
-    } else {
-        std::env::var("HOME").ok()
-    }
+    std::env::var("HOME").ok()
 }
 
 #[tauri::command]
 pub fn get_default_shell() -> String {
-    if cfg!(target_os = "windows") {
-        return resolve_windows_shell();
-    }
-
     // 1. Check $SHELL (same as VS Code: shell.ts getSystemShellUnixLike)
     if let Ok(shell) = std::env::var("SHELL") {
         if !shell.is_empty() && shell != "/bin/false" {
@@ -468,117 +350,72 @@ pub fn get_default_shell() -> String {
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
 pub fn check_shell_exists(path: String) -> bool {
-    if cfg!(target_os = "windows") {
-        return std::path::Path::new(&path).exists() || which::which(&path).is_ok();
-    }
-
     std::path::Path::new(&path).exists()
 }
 
 #[tauri::command]
 #[allow(clippy::too_many_lines)]
 pub fn get_available_shells() -> Vec<ShellInfo> {
-    #[cfg(target_os = "windows")]
-    {
-        let candidates: &[(&str, &str)] = &[
-            ("PowerShell", "powershell.exe"),
-            ("PowerShell Core", "pwsh.exe"),
-            ("Command Prompt", "cmd.exe"),
-            ("WSL", "wsl.exe"),
-        ];
-        let default_shell = get_default_shell();
-        let mut seen = std::collections::HashSet::new();
-        let mut shells = Vec::new();
+    let default_shell = get_default_shell();
+    let mut seen_paths = std::collections::HashSet::new();
+    let mut shells = Vec::new();
 
-        if let Some(resolved_path) = resolve_git_bash() {
-            seen.insert("Git Bash".to_string());
-            shells.push(ShellInfo {
-                name: "Git Bash".to_string(),
-                path: resolved_path.clone(),
-                is_default: resolved_path.eq_ignore_ascii_case(&default_shell),
-            });
-        }
-
-        for (name, path) in candidates {
-            if let Ok(resolved_path) = which::which(path) {
-                let resolved_path = resolved_path.to_string_lossy().to_string();
-                if !seen.insert(name.to_string()) {
-                    continue;
-                }
-
+    // Read /etc/shells (same as VS Code: terminalProfiles.ts detectAvailableUnixProfiles)
+    if let Ok(contents) = std::fs::read_to_string("/etc/shells") {
+        for line in contents.lines() {
+            let trimmed = if let Some(idx) = line.find('#') {
+                &line[..idx]
+            } else {
+                line
+            };
+            let trimmed = trimmed.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let path = std::path::Path::new(trimmed);
+            if path.exists() && seen_paths.insert(trimmed.to_string()) {
+                let name = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("sh")
+                    .to_string();
                 shells.push(ShellInfo {
-                    name: name.to_string(),
-                    path: resolved_path.clone(),
-                    is_default: resolved_path.eq_ignore_ascii_case(&default_shell),
+                    name: name.clone(),
+                    path: trimmed.to_string(),
+                    is_default: trimmed == default_shell
+                        || path.file_name().and_then(|n| n.to_str())
+                            == std::path::Path::new(&default_shell)
+                                .file_name()
+                                .and_then(|n| n.to_str()),
                 });
             }
         }
-        return shells;
     }
 
-    #[cfg(not(target_os = "windows"))]
-    {
-        let default_shell = get_default_shell();
-        let mut seen_paths = std::collections::HashSet::new();
-        let mut shells = Vec::new();
-
-        // Read /etc/shells (same as VS Code: terminalProfiles.ts detectAvailableUnixProfiles)
-        if let Ok(contents) = std::fs::read_to_string("/etc/shells") {
-            for line in contents.lines() {
-                let trimmed = if let Some(idx) = line.find('#') {
-                    &line[..idx]
-                } else {
-                    line
-                };
-                let trimmed = trimmed.trim();
-                if trimmed.is_empty() {
-                    continue;
-                }
-                let path = std::path::Path::new(trimmed);
-                if path.exists() && seen_paths.insert(trimmed.to_string()) {
-                    let name = path
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .unwrap_or("sh")
-                        .to_string();
-                    shells.push(ShellInfo {
-                        name: name.clone(),
-                        path: trimmed.to_string(),
-                        is_default: trimmed == default_shell
-                            || path.file_name().and_then(|n| n.to_str())
-                                == std::path::Path::new(&default_shell)
-                                    .file_name()
-                                    .and_then(|n| n.to_str()),
-                    });
-                }
+    // Fallback if /etc/shells wasn't readable
+    if shells.is_empty() {
+        let candidates: &[(&str, &str)] = &[
+            ("zsh", "/bin/zsh"),
+            ("bash", "/bin/bash"),
+            ("fish", "/usr/bin/fish"),
+            ("fish", "/usr/local/bin/fish"),
+            ("fish", "/opt/homebrew/bin/fish"),
+            ("sh", "/bin/sh"),
+        ];
+        let mut seen_names = std::collections::HashSet::new();
+        for (name, shell_path) in candidates {
+            if std::path::Path::new(shell_path).exists() && seen_names.insert(name.to_string())
+            {
+                shells.push(ShellInfo {
+                    name: name.to_string(),
+                    path: shell_path.to_string(),
+                    is_default: *shell_path == default_shell,
+                });
             }
         }
-
-        // Fallback if /etc/shells wasn't readable
-        if shells.is_empty() {
-            let candidates: &[(&str, &str)] = &[
-                ("zsh", "/bin/zsh"),
-                ("bash", "/bin/bash"),
-                ("fish", "/usr/bin/fish"),
-                ("fish", "/usr/local/bin/fish"),
-                ("fish", "/opt/homebrew/bin/fish"),
-                ("sh", "/bin/sh"),
-            ];
-            let mut seen_names = std::collections::HashSet::new();
-            for (name, shell_path) in candidates {
-                if std::path::Path::new(shell_path).exists() && seen_names.insert(name.to_string())
-                {
-                    shells.push(ShellInfo {
-                        name: name.to_string(),
-                        path: shell_path.to_string(),
-                        is_default: *shell_path == default_shell,
-                    });
-                }
-            }
-        }
-
-        shells
     }
+
+    shells
 }
 
 #[derive(Debug, Clone, Serialize)]

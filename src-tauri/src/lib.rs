@@ -16,7 +16,6 @@ use commands::settings::SettingsStore;
 use commands::storage::StorageDb;
 use commands::tasks::TaskProcessStore;
 use commands::terminal::TerminalStore;
-use commands::updater::UpdateManagerState;
 use commands::watch::WatchStore;
 use commands::window::restore_and_show;
 use std::sync::Arc;
@@ -27,328 +26,414 @@ use tauri::Manager;
 
 #[cfg(target_os = "macos")]
 #[allow(clippy::too_many_lines)]
-fn build_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
-    let file_menu = SubmenuBuilder::with_id(app, "file_menu", "File")
+fn build_menu(
+    app: &tauri::AppHandle,
+    labels: &std::collections::HashMap<String, String>,
+) -> tauri::Result<Menu<tauri::Wry>> {
+    let title = |id: &str, english: &str| {
+        labels.get(id).cloned().unwrap_or_else(|| english.to_owned())
+    };
+    let file_menu = SubmenuBuilder::with_id(app, "file_menu", title("file_menu", "File"))
         .item(
-            &MenuItemBuilder::with_id("new_file", "New File")
+            &MenuItemBuilder::with_id("new_file", title("new_file", "New File"))
                 .accelerator("CmdOrCtrl+N")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("new_window", "New Window")
+            &MenuItemBuilder::with_id("new_window", title("new_window", "New Window"))
                 .accelerator("CmdOrCtrl+Shift+N")
                 .build(app)?,
         )
         .separator()
         .item(
-            &MenuItemBuilder::with_id("open_file", "Open File...")
+            &MenuItemBuilder::with_id("open_file", title("open_file", "Open File..."))
                 .accelerator("CmdOrCtrl+O")
                 .build(app)?,
         )
-        .item(&MenuItemBuilder::with_id("open_folder", "Open Folder...").build(app)?)
-        .item(&MenuItemBuilder::with_id("open_recent", "Open Recent").build(app)?)
+        .item(
+            &MenuItemBuilder::with_id("open_folder", title("open_folder", "Open Folder..."))
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id("open_recent", title("open_recent", "Open Recent"))
+                .build(app)?,
+        )
         .separator()
         .item(
-            &MenuItemBuilder::with_id("save", "Save")
+            &MenuItemBuilder::with_id("save", title("save", "Save"))
                 .accelerator("CmdOrCtrl+S")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("save_as", "Save As...")
+            &MenuItemBuilder::with_id("save_as", title("save_as", "Save As..."))
                 .accelerator("CmdOrCtrl+Shift+S")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("save_all", "Save All")
+            &MenuItemBuilder::with_id("save_all", title("save_all", "Save All"))
                 .accelerator("CmdOrCtrl+Alt+S")
                 .build(app)?,
         )
         .separator()
         .item(
-            &MenuItemBuilder::with_id("close_editor", "Close Editor")
+            &MenuItemBuilder::with_id("close_editor", title("close_editor", "Close Editor"))
                 .accelerator("CmdOrCtrl+W")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("close_window", "Close Window")
+            &MenuItemBuilder::with_id("close_window", title("close_window", "Close Window"))
                 .accelerator("CmdOrCtrl+Shift+W")
                 .build(app)?,
         )
         .build()?;
 
-    let edit_menu = SubmenuBuilder::with_id(app, "edit_menu", "Edit")
-        .item(&PredefinedMenuItem::undo(app, None)?)
-        .item(&PredefinedMenuItem::redo(app, None)?)
+    let edit_menu = SubmenuBuilder::with_id(app, "edit_menu", title("edit_menu", "Edit"))
+        .item(&PredefinedMenuItem::undo(app, labels.get("undo").map(String::as_str))?)
+        .item(&PredefinedMenuItem::redo(app, labels.get("redo").map(String::as_str))?)
         .separator()
-        .item(&PredefinedMenuItem::cut(app, None)?)
-        .item(&PredefinedMenuItem::copy(app, None)?)
-        .item(&PredefinedMenuItem::paste(app, None)?)
+        .item(&PredefinedMenuItem::cut(app, labels.get("cut").map(String::as_str))?)
+        .item(&PredefinedMenuItem::copy(app, labels.get("copy").map(String::as_str))?)
+        .item(&PredefinedMenuItem::paste(app, labels.get("paste").map(String::as_str))?)
         .separator()
         .item(
-            &MenuItemBuilder::with_id("find", "Find")
+            &MenuItemBuilder::with_id("find", title("find", "Find"))
                 .accelerator("CmdOrCtrl+F")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("replace", "Replace")
+            &MenuItemBuilder::with_id("replace", title("replace", "Replace"))
                 .accelerator("CmdOrCtrl+H")
                 .build(app)?,
         )
         .separator()
         .item(
-            &MenuItemBuilder::with_id("find_in_files", "Find in Files")
+            &MenuItemBuilder::with_id("find_in_files", title("find_in_files", "Find in Files"))
                 .accelerator("CmdOrCtrl+Shift+F")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("replace_in_files", "Replace in Files")
+            &MenuItemBuilder::with_id(
+                "replace_in_files",
+                title("replace_in_files", "Replace in Files"),
+            )
                 .accelerator("CmdOrCtrl+Shift+H")
                 .build(app)?,
         )
         .build()?;
 
-    let selection_menu = SubmenuBuilder::with_id(app, "selection_menu", "Selection")
-        .item(&PredefinedMenuItem::select_all(app, None)?)
+    let selection_menu = SubmenuBuilder::with_id(app, "selection_menu", title("selection_menu", "Selection"))
+        .item(&PredefinedMenuItem::select_all(app, labels.get("select_all").map(String::as_str))?)
         .item(
-            &MenuItemBuilder::with_id("expand_selection", "Expand Selection")
+            &MenuItemBuilder::with_id(
+                "expand_selection",
+                title("expand_selection", "Expand Selection"),
+            )
                 .accelerator("CmdOrCtrl+Shift+Right")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("shrink_selection", "Shrink Selection")
+            &MenuItemBuilder::with_id(
+                "shrink_selection",
+                title("shrink_selection", "Shrink Selection"),
+            )
                 .accelerator("CmdOrCtrl+Shift+Left")
                 .build(app)?,
         )
         .separator()
         .item(
-            &MenuItemBuilder::with_id("copy_line_up", "Copy Line Up")
+            &MenuItemBuilder::with_id("copy_line_up", title("copy_line_up", "Copy Line Up"))
                 .accelerator("Alt+Shift+Up")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("copy_line_down", "Copy Line Down")
+            &MenuItemBuilder::with_id("copy_line_down", title("copy_line_down", "Copy Line Down"))
                 .accelerator("Alt+Shift+Down")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("move_line_up", "Move Line Up")
+            &MenuItemBuilder::with_id("move_line_up", title("move_line_up", "Move Line Up"))
                 .accelerator("Alt+Up")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("move_line_down", "Move Line Down")
+            &MenuItemBuilder::with_id("move_line_down", title("move_line_down", "Move Line Down"))
                 .accelerator("Alt+Down")
                 .build(app)?,
         )
         .separator()
         .item(
-            &MenuItemBuilder::with_id("add_cursor_above", "Add Cursor Above")
+            &MenuItemBuilder::with_id(
+                "add_cursor_above",
+                title("add_cursor_above", "Add Cursor Above"),
+            )
                 .accelerator("CmdOrCtrl+Alt+Up")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("add_cursor_below", "Add Cursor Below")
+            &MenuItemBuilder::with_id(
+                "add_cursor_below",
+                title("add_cursor_below", "Add Cursor Below"),
+            )
                 .accelerator("CmdOrCtrl+Alt+Down")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("select_all_occurrences", "Select All Occurrences")
+            &MenuItemBuilder::with_id(
+                "select_all_occurrences",
+                title("select_all_occurrences", "Select All Occurrences"),
+            )
                 .accelerator("CmdOrCtrl+Shift+L")
                 .build(app)?,
         )
         .build()?;
 
-    let view_menu = SubmenuBuilder::with_id(app, "view_menu", "View")
+    let view_menu = SubmenuBuilder::with_id(app, "view_menu", title("view_menu", "View"))
         .item(
-            &MenuItemBuilder::with_id("command_palette", "Command Palette...")
+            &MenuItemBuilder::with_id(
+                "command_palette",
+                title("command_palette", "Command Palette..."),
+            )
                 .accelerator("CmdOrCtrl+Shift+P")
                 .build(app)?,
         )
-        .item(&MenuItemBuilder::with_id("open_view", "Open View...").build(app)?)
+        .item(
+            &MenuItemBuilder::with_id("open_view", title("open_view", "Open View..."))
+                .build(app)?,
+        )
         .separator()
         .item(
-            &MenuItemBuilder::with_id("explorer", "Explorer")
+            &MenuItemBuilder::with_id("explorer", title("explorer", "Explorer"))
                 .accelerator("CmdOrCtrl+Shift+E")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("search", "Search")
+            &MenuItemBuilder::with_id("search", title("search", "Search"))
                 .accelerator("CmdOrCtrl+Shift+F")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("source_control", "Source Control")
+            &MenuItemBuilder::with_id("source_control", title("source_control", "Source Control"))
                 .accelerator("CmdOrCtrl+Shift+G")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("debug", "Run and Debug")
+            &MenuItemBuilder::with_id("debug", title("debug", "Run and Debug"))
                 .accelerator("CmdOrCtrl+Shift+D")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("extensions", "Extensions")
+            &MenuItemBuilder::with_id("extensions", title("extensions", "Built-in Features"))
                 .accelerator("CmdOrCtrl+Shift+X")
                 .build(app)?,
         )
         .separator()
         .item(
-            &MenuItemBuilder::with_id("problems", "Problems")
+            &MenuItemBuilder::with_id("problems", title("problems", "Problems"))
                 .accelerator("CmdOrCtrl+Shift+M")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("output", "Output")
+            &MenuItemBuilder::with_id("output", title("output", "Output"))
                 .accelerator("CmdOrCtrl+Shift+U")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("terminal", "Terminal")
+            &MenuItemBuilder::with_id("terminal", title("terminal", "Terminal"))
                 .accelerator("CmdOrCtrl+`")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("debug_console", "Debug Console")
+            &MenuItemBuilder::with_id("debug_console", title("debug_console", "Debug Console"))
                 .accelerator("CmdOrCtrl+Shift+Y")
                 .build(app)?,
         )
         .separator()
         .item(
-            &MenuItemBuilder::with_id("toggle_fullscreen", "Toggle Full Screen")
+            &MenuItemBuilder::with_id(
+                "toggle_fullscreen",
+                title("toggle_fullscreen", "Toggle Full Screen"),
+            )
                 .accelerator("F11")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("zoom_in", "Zoom In")
+            &MenuItemBuilder::with_id("zoom_in", title("zoom_in", "Zoom In"))
                 .accelerator("CmdOrCtrl+=")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("zoom_out", "Zoom Out")
+            &MenuItemBuilder::with_id("zoom_out", title("zoom_out", "Zoom Out"))
                 .accelerator("CmdOrCtrl+-")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("reset_zoom", "Reset Zoom")
+            &MenuItemBuilder::with_id("reset_zoom", title("reset_zoom", "Reset Zoom"))
                 .accelerator("CmdOrCtrl+0")
                 .build(app)?,
         )
         .build()?;
 
-    let go_menu = SubmenuBuilder::with_id(app, "go_menu", "Go")
+    let go_menu = SubmenuBuilder::with_id(app, "go_menu", title("go_menu", "Go"))
         .item(
-            &MenuItemBuilder::with_id("back", "Back")
+            &MenuItemBuilder::with_id("back", title("back", "Back"))
                 .accelerator("CmdOrCtrl+Alt+Left")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("forward", "Forward")
+            &MenuItemBuilder::with_id("forward", title("forward", "Forward"))
                 .accelerator("CmdOrCtrl+Alt+Right")
                 .build(app)?,
         )
         .separator()
         .item(
-            &MenuItemBuilder::with_id("go_to_file", "Go to File...")
+            &MenuItemBuilder::with_id("go_to_file", title("go_to_file", "Go to File..."))
                 .accelerator("CmdOrCtrl+P")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("go_to_symbol", "Go to Symbol in Workspace...")
+            &MenuItemBuilder::with_id(
+                "go_to_symbol",
+                title("go_to_symbol", "Go to Symbol in Workspace..."),
+            )
                 .accelerator("CmdOrCtrl+T")
                 .build(app)?,
         )
         .separator()
         .item(
-            &MenuItemBuilder::with_id("go_to_line", "Go to Line/Column...")
+            &MenuItemBuilder::with_id("go_to_line", title("go_to_line", "Go to Line/Column..."))
                 .accelerator("CmdOrCtrl+G")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("go_to_definition", "Go to Definition")
+            &MenuItemBuilder::with_id(
+                "go_to_definition",
+                title("go_to_definition", "Go to Definition"),
+            )
                 .accelerator("F12")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("go_to_references", "Go to References")
+            &MenuItemBuilder::with_id(
+                "go_to_references",
+                title("go_to_references", "Go to References"),
+            )
                 .accelerator("Shift+F12")
                 .build(app)?,
         )
         .build()?;
 
-    let run_menu = SubmenuBuilder::with_id(app, "run_menu", "Run")
+    let run_menu = SubmenuBuilder::with_id(app, "run_menu", title("run_menu", "Run"))
         .item(
-            &MenuItemBuilder::with_id("start_debugging", "Start Debugging")
+            &MenuItemBuilder::with_id(
+                "start_debugging",
+                title("start_debugging", "Start Debugging"),
+            )
                 .accelerator("F5")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("run_without_debugging", "Run Without Debugging")
+            &MenuItemBuilder::with_id(
+                "run_without_debugging",
+                title("run_without_debugging", "Run Without Debugging"),
+            )
                 .accelerator("CmdOrCtrl+F5")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("stop_debugging", "Stop Debugging")
+            &MenuItemBuilder::with_id("stop_debugging", title("stop_debugging", "Stop Debugging"))
                 .accelerator("Shift+F5")
                 .build(app)?,
         )
         .item(
-            &MenuItemBuilder::with_id("restart_debugging", "Restart Debugging")
+            &MenuItemBuilder::with_id(
+                "restart_debugging",
+                title("restart_debugging", "Restart Debugging"),
+            )
                 .accelerator("CmdOrCtrl+Shift+F5")
                 .build(app)?,
         )
         .separator()
         .item(
-            &MenuItemBuilder::with_id("toggle_breakpoint", "Toggle Breakpoint")
+            &MenuItemBuilder::with_id(
+                "toggle_breakpoint",
+                title("toggle_breakpoint", "Toggle Breakpoint"),
+            )
                 .accelerator("F9")
                 .build(app)?,
         )
         .build()?;
 
-    let terminal_menu = SubmenuBuilder::with_id(app, "terminal_menu", "Terminal")
+    let terminal_menu = SubmenuBuilder::with_id(app, "terminal_menu", title("terminal_menu", "Terminal"))
         .item(
-            &MenuItemBuilder::with_id("new_terminal", "New Terminal")
+            &MenuItemBuilder::with_id("new_terminal", title("new_terminal", "New Terminal"))
                 .accelerator("CmdOrCtrl+Shift+`")
                 .build(app)?,
         )
-        .item(&MenuItemBuilder::with_id("split_terminal", "Split Terminal").build(app)?)
-        .separator()
-        .item(&MenuItemBuilder::with_id("run_task", "Run Task...").build(app)?)
         .item(
-            &MenuItemBuilder::with_id("run_build_task", "Run Build Task...")
+            &MenuItemBuilder::with_id("split_terminal", title("split_terminal", "Split Terminal"))
+                .build(app)?,
+        )
+        .separator()
+        .item(&MenuItemBuilder::with_id("run_task", title("run_task", "Run Task...")).build(app)?)
+        .item(
+            &MenuItemBuilder::with_id(
+                "run_build_task",
+                title("run_build_task", "Run Build Task..."),
+            )
                 .accelerator("CmdOrCtrl+Shift+B")
                 .build(app)?,
         )
         .build()?;
 
-    let window_menu = SubmenuBuilder::with_id(app, "window_menu", "Window")
-        .item(&PredefinedMenuItem::minimize(app, None)?)
-        .item(&PredefinedMenuItem::maximize(app, None)?)
+    let window_menu = SubmenuBuilder::with_id(app, "window_menu", title("window_menu", "Window"))
+        .item(&PredefinedMenuItem::minimize(app, labels.get("minimize").map(String::as_str))?)
+        .item(&PredefinedMenuItem::maximize(app, labels.get("maximize").map(String::as_str))?)
         .build()?;
 
-    let help_menu = SubmenuBuilder::with_id(app, "help_menu", "Help")
-        .item(&MenuItemBuilder::with_id("welcome", "Welcome").build(app)?)
-        .item(&MenuItemBuilder::with_id("documentation", "Documentation").build(app)?)
-        .item(&MenuItemBuilder::with_id("release_notes", "Release Notes").build(app)?)
-        .separator()
+    let help_menu = SubmenuBuilder::with_id(app, "help_menu", title("help_menu", "Help"))
+        .item(&MenuItemBuilder::with_id("welcome", title("welcome", "Welcome")).build(app)?)
         .item(
-            &MenuItemBuilder::with_id("keyboard_shortcuts", "Keyboard Shortcuts Reference")
+            &MenuItemBuilder::with_id("documentation", title("documentation", "Documentation"))
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id("release_notes", title("release_notes", "Release Notes"))
                 .build(app)?,
         )
         .separator()
-        .item(&MenuItemBuilder::with_id("report_issue", "Report Issue").build(app)?)
+        .item(
+            &MenuItemBuilder::with_id(
+                "keyboard_shortcuts",
+                title("keyboard_shortcuts", "Keyboard Shortcuts Reference"),
+            )
+                .build(app)?,
+        )
+        .separator()
+        .item(
+            &MenuItemBuilder::with_id("report_issue", title("report_issue", "Report Issue"))
+                .build(app)?,
+        )
         .separator()
         .build()?;
 
     let sidex_menu = SubmenuBuilder::with_id(app, "sidex_menu", "SideX")
-        .item(&PredefinedMenuItem::about(app, Some("About SideX"), None)?)
+        .item(&PredefinedMenuItem::about(app, Some(title("about", "About SideX").as_str()), None)?)
+        .item(&MenuItemBuilder::with_id("settings", title("settings", "Settings...")).build(app)?)
+        .item(
+            &MenuItemBuilder::with_id(
+                "display_language",
+                title("display_language", "Configure Display Language..."),
+            )
+            .build(app)?,
+        )
         .separator()
-        .item(&PredefinedMenuItem::services(app, None)?)
+        .item(&PredefinedMenuItem::services(app, labels.get("services").map(String::as_str))?)
         .separator()
-        .item(&PredefinedMenuItem::hide(app, None)?)
-        .item(&PredefinedMenuItem::hide_others(app, None)?)
-        .item(&PredefinedMenuItem::show_all(app, None)?)
+        .item(&PredefinedMenuItem::hide(app, labels.get("hide").map(String::as_str))?)
+        .item(&PredefinedMenuItem::hide_others(app, labels.get("hide_others").map(String::as_str))?)
+        .item(&PredefinedMenuItem::show_all(app, labels.get("show_all").map(String::as_str))?)
         .separator()
-        .item(&PredefinedMenuItem::quit(app, None)?)
+        .item(&PredefinedMenuItem::quit(app, labels.get("quit").map(String::as_str))?)
         .build()?;
 
     let menu = Menu::with_items(
@@ -452,9 +537,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .manage(AuthState::new())
-        .manage(UpdateManagerState::new())
-        .manage(Arc::new(commands::extensions::MarketplaceClientState::new()))
         .manage(Arc::new(TerminalStore::new()))
+        .manage(commands::builtin_ssh::BuiltinSshState::default())
         .manage(Arc::new(DebugAdapterStore::new()))
         .manage(Arc::new(DapClientStore::new()))
         .manage(Arc::new(LspState::new()))
@@ -471,93 +555,7 @@ pub fn run() {
         .manage(Arc::new(SettingsStore::new()))
         .manage(Arc::new(sidex_extension_api::CommandRegistry::new()))
         .manage(Arc::new(RemoteManagerStore::new()))
-        .manage(Arc::new(
-            WasmExtensionRuntime::new().expect("failed to initialize WASM runtime"),
-        ))
-        .register_asynchronous_uri_scheme_protocol("sidex-asset", |_ctx, request, responder| {
-            std::thread::spawn(move || {
-                let raw_path = request.uri().path();
-                let decoded = urlencoding::decode(raw_path.strip_prefix('/').unwrap_or(raw_path))
-                    .unwrap_or_default();
-
-                // Security: only serve files from the app's resource directories
-                // Block path traversal, symlinks to sensitive files, and absolute paths
-                // outside the expected asset directories.
-                let path = std::path::Path::new(decoded.as_ref());
-                let canonical = match path.canonicalize() {
-                    Ok(p) => p,
-                    Err(_) => {
-                        responder.respond(
-                            tauri::http::Response::builder()
-                                .status(404)
-                                .header("Access-Control-Allow-Origin", "*")
-                                .body(Vec::new())
-                                .unwrap(),
-                        );
-                        return;
-                    }
-                };
-
-                // Only allow files within the user's workspace or common asset paths
-                let canonical_str = canonical.to_string_lossy();
-                let is_safe = !canonical_str.contains("/.ssh/")
-                    && !canonical_str.contains("/.gnupg/")
-                    && !canonical_str.contains("/etc/")
-                    && !canonical_str.starts_with("/System")
-                    && !canonical_str.contains("/.env");
-
-                if !is_safe {
-                    responder.respond(
-                        tauri::http::Response::builder()
-                            .status(403)
-                            .header("Access-Control-Allow-Origin", "*")
-                            .body(Vec::new())
-                            .unwrap(),
-                    );
-                    return;
-                }
-
-                let Ok(data) = std::fs::read(&canonical) else {
-                    responder.respond(
-                        tauri::http::Response::builder()
-                            .status(404)
-                            .header("Access-Control-Allow-Origin", "*")
-                            .body(Vec::new())
-                            .unwrap(),
-                    );
-                    return;
-                };
-
-                let mime = match std::path::Path::new(decoded.as_ref())
-                    .extension()
-                    .and_then(|e| e.to_str())
-                {
-                    Some("png") => "image/png",
-                    Some("jpg" | "jpeg") => "image/jpeg",
-                    Some("gif") => "image/gif",
-                    Some("svg") => "image/svg+xml",
-                    Some("webp") => "image/webp",
-                    Some("ico") => "image/x-icon",
-                    Some("woff") => "font/woff",
-                    Some("woff2") => "font/woff2",
-                    Some("ttf") => "font/ttf",
-                    Some("css") => "text/css",
-                    Some("js") => "text/javascript",
-                    Some("json") => "application/json",
-                    Some("wasm") => "application/wasm",
-                    _ => "application/octet-stream",
-                };
-
-                responder.respond(
-                    tauri::http::Response::builder()
-                        .status(200)
-                        .header("Content-Type", mime)
-                        .header("Access-Control-Allow-Origin", "*")
-                        .body(data)
-                        .unwrap(),
-                );
-            });
-        })
+        .manage(Arc::new(WasmExtensionRuntime::new()))
         .setup(|app| {
             let app_data = crate::app_dirs::resolve_and_migrate();
             std::fs::create_dir_all(&app_data).ok();
@@ -635,9 +633,6 @@ pub fn run() {
             };
             app.manage(Arc::new(SidexDbState::new(sidex_db)));
 
-            if let Err(err) = commands::updater::initialize(app.handle()) {
-                log::warn!("update manager disabled: {err}");
-            }
             if let Err(err) = commands::profiles::initialize(app.handle()) {
                 log::warn!("profile storage disabled: {err}");
             }
@@ -647,7 +642,7 @@ pub fn run() {
 
             #[cfg(target_os = "macos")]
             {
-                let menu = build_menu(app.handle())?;
+                let menu = build_menu(app.handle(), &std::collections::HashMap::new())?;
                 app.set_menu(menu)?;
             }
 
@@ -671,7 +666,9 @@ pub fn run() {
             // Start the local agent server. Failure is non-fatal —
             // the editor works without it, the chat panel just shows
             // as disconnected.
-            server::initialize(app.handle());
+            let features = app.state::<Arc<SettingsStore>>().optional_features();
+            server::initialize(app.handle(), features.ai);
+            app.manage(features);
             Ok(())
         })
         .on_menu_event(|app, event| {
@@ -687,6 +684,7 @@ pub fn run() {
             // AI Agent
             commands::agent::agent_execute_tool,
             // Local account, providers, and the local agent server
+            commands::settings::optional_features,
             server::server_endpoint,
             server::server_restart,
             commands::providers_catalog,
@@ -707,6 +705,13 @@ pub fn run() {
             commands::read_file,
             commands::get_cwd,
             commands::read_file_bytes,
+            commands::realpath_file,
+            commands::markdown_image::paste_markdown_image,
+            commands::builtin_ssh::builtin_ssh_aliases,
+            commands::builtin_ssh::builtin_ssh_list,
+            commands::builtin_ssh::builtin_ssh_read,
+            commands::builtin_ssh::builtin_ssh_save,
+            commands::builtin_ssh::builtin_ssh_cancel,
             commands::write_file,
             commands::write_file_bytes,
             commands::read_dir,
@@ -772,13 +777,6 @@ pub fn run() {
             commands::set_window_title,
             commands::get_monitors,
             commands::save_window_state,
-            commands::update_check,
-            commands::update_download,
-            commands::update_apply,
-            commands::update_cancel,
-            commands::update_state,
-            commands::update_cleanup,
-            commands::update_quit_and_install,
             commands::profiles_load,
             commands::profiles_save,
             commands::profiles_load_associations,
@@ -855,9 +853,7 @@ pub fn run() {
             commands::git_submodule_init,
             commands::git_submodule_update,
             commands::git_tag,
-            commands::extension_platform_bootstrap,
             commands::extension_platform_status,
-            commands::extension_platform_restart,
             commands::extension_platform_stop,
             commands::extension_platform_init_data,
             commands::proxy_request,
@@ -901,16 +897,11 @@ pub fn run() {
             commands::watch_list,
             commands::watch_is_active,
             // Extensions
-            commands::install_extension,
-            commands::install_extension_from_url,
-            commands::uninstall_extension,
             commands::list_installed_extensions,
             commands::list_available_extensions,
             // Marketplace & contributions (sidex-extensions)
-            commands::extension_search_marketplace,
             commands::extension_get_contributions,
             // WASM extensions
-            commands::wasm_load_extension,
             commands::wasm_unload_extension,
             commands::wasm_list_extensions,
             commands::wasm_sync_document,

@@ -305,10 +305,7 @@ export class TerminalCompletionService extends Disposable implements ITerminalCo
 					item.provider ??= provider.id;
 				}
 			}
-			if (Array.isArray(completions)) {
-				return completionItems;
-			}
-			if (completions.resourceOptions) {
+			if (!Array.isArray(completions) && completions.resourceOptions) {
 				const resourceCompletions = await this.resolveResources(
 					completions.resourceOptions,
 					promptValue,
@@ -329,7 +326,7 @@ export class TerminalCompletionService extends Disposable implements ITerminalCo
 				}
 				this._logService.trace(`TerminalCompletionService#_collectCompletions dedupe done`);
 			}
-			return completionItems;
+			return completionItems.filter(item => !hasTerminalControlCharacters(isString(item.label) ? item.label : item.label.label));
 		});
 
 		const results = await Promise.all(completionPromises);
@@ -536,6 +533,9 @@ export class TerminalCompletionService extends Disposable implements ITerminalCo
 
 		// Early exit with basic completion if we don't know the resource
 		if (isString(lastWordFolderResource)) {
+			if (hasTerminalControlCharacters(lastWordFolder)) {
+				return resourceCompletions;
+			}
 			resourceCompletions.push({
 				label: lastWordFolder,
 				provider,
@@ -647,6 +647,10 @@ export class TerminalCompletionService extends Disposable implements ITerminalCo
 						label += resourceOptions.pathSeparator;
 					}
 
+					if (hasUnsafeTerminalResourceLabel(label, shellType)) {
+						return;
+					}
+
 					label = escapeTerminalCompletionLabel(label, shellType, resourceOptions.pathSeparator);
 
 					if (child.isFile && globPattern) {
@@ -720,11 +724,14 @@ export class TerminalCompletionService extends Disposable implements ITerminalCo
 														kind,
 														shellType
 													);
+										if (hasUnsafeTerminalResourceLabel(label, shellType) || label.startsWith('~')) {
+											continue;
+										}
 										const detail = useRelative
 											? `CDPATH ${getFriendlyPath(this._labelService, child.resource, resourceOptions.pathSeparator, kind, shellType)}`
 											: `CDPATH`;
 										resourceCompletions.push({
-											label,
+											label: escapeTerminalCompletionLabel(label, shellType, resourceOptions.pathSeparator),
 											provider,
 											kind,
 											detail,
@@ -801,7 +808,7 @@ export class TerminalCompletionService extends Disposable implements ITerminalCo
 		}
 
 		this._logService.trace(`TerminalCompletionService#resolveResources done`);
-		return resourceCompletions;
+		return resourceCompletions.filter(item => !hasUnsafeTerminalResourceLabel(isString(item.label) ? item.label : item.label.label, shellType));
 	}
 
 	private _getEnvVar(key: string, capabilities: ITerminalCapabilityStore): string | undefined {
@@ -853,6 +860,17 @@ function addPathRelativePrefix(
 	return text;
 }
 
+function hasTerminalControlCharacters(value: string): boolean {
+	return /[\x00-\x1f\x7f-\x9f]/.test(value);
+}
+
+function hasUnsafeTerminalResourceLabel(label: string, shellType: TerminalShellType | undefined): boolean {
+	return hasTerminalControlCharacters(label) || (
+		(shellType === undefined || shellType === GeneralShellType.PowerShell || shellType === WindowsShellType.CommandPrompt) &&
+		/[`$'";&|<>(){}[\]*?!%^#@]/.test(label)
+	);
+}
+
 /**
  * Escapes special characters in a file/folder label for shell completion.
  * This ensures that characters like [, ], etc. are properly escaped.
@@ -870,7 +888,7 @@ export function escapeTerminalCompletionLabel(
 	) {
 		return label;
 	}
-	return label.replace(/[\[\]\(\)'"\\\`\*\?;|&<>]/g, '\\$&');
+	return label.replace(/[\[\]\(\)'"\\\`\*\?;|&<>$!#]/g, '\\$&');
 }
 
 function getIsAbsolutePath(

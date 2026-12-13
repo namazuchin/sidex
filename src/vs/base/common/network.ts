@@ -325,11 +325,6 @@ class FileAccessImpl {
 			return RemoteAuthorities.rewrite(uri);
 		}
 
-		if (uri.scheme === Schemas.file && (globalThis as any).__SIDEX_TAURI__) {
-			const encoded = encodeURIComponent(uri.fsPath);
-			return URI.parse(`sidex-asset://localhost/${encoded}`);
-		}
-
 		// Convert to `vscode-file` resource..
 		if (
 			// ...only ever for `file` resources

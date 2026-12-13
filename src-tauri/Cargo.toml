@@ -21,7 +21,6 @@ tauri-build = { version = "2.5.6", features = [] }
 
 [dependencies]
 tauri = { version = "2.10.3", features = [
-  "protocol-asset",
   "tray-icon",
   "devtools",
 ] }
@@ -85,6 +84,9 @@ futures-util = "0.3"
 
 # Extension API helpers
 arboard = "3"
+image = { version = "0.25", default-features = false, features = ["png"] }
+rustix = { version = "1", features = ["fs", "process"] }
+tempfile = "3"
 open = "5"
 url = "2"
 
@@ -117,7 +119,6 @@ sidex-agent = { path = "../crates/sidex-agent" }
 sidex-lsp = { path = "../crates/sidex-lsp" }
 sidex-keymap = { path = "../crates/sidex-keymap" }
 sidex-extension-api = { path = "../crates/sidex-extension-api" }
-sidex-update = { path = "../crates/sidex-update" }
 sidex-profiles = { path = "../crates/sidex-profiles" }
 sidex-auth = { path = "../crates/sidex-auth" }
 sidex-textmate = { path = "../crates/sidex-textmate" }
@@ -125,7 +126,6 @@ sidex-context = { path = "../crates/sidex-context" }
 
 tree-sitter = "0.24"
 tree-sitter-rust = "0.23"
-urlencoding = "2.1.3"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

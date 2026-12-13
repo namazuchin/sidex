@@ -1904,33 +1904,8 @@ export class TerminalInstance extends Disposable implements ITerminalInstance {
 	}
 
 	private async _createProcess(): Promise<void> {
-		if (this.isDisposed) {
+		if (!await this._canLaunchProcess(this._cwd)) {
 			return;
-		}
-		const trusted = await this._trust();
-		// Allow remote and local terminals from remote to be created in untrusted remote workspace
-		if (!trusted && !this.remoteAuthority && !this._workbenchEnvironmentService.remoteAuthority) {
-			this._onProcessExit({
-				message: nls.localize(
-					'workspaceNotTrustedCreateTerminal',
-					'Cannot launch a terminal process in an untrusted workspace'
-				)
-			});
-		} else if (
-			this._workspaceContextService.getWorkspace().folders.length === 0 &&
-			this._cwd &&
-			this._userHome &&
-			normalizeDriveLetter(this._cwd) !== normalizeDriveLetter(this._userHome)
-		) {
-			// something strange is going on if cwd is not userHome in an empty workspace
-			this._onProcessExit({
-				message: nls.localize(
-					'workspaceEmptyCreateTerminalCwd',
-					'Cannot launch a terminal process in an empty workspace with cwd {0} different from userHome {1}',
-					this._cwd,
-					this._userHome
-				)
-			});
 		}
 		// Re-evaluate dimensions if the container has been set since the xterm instance was created
 		if (this._container && this._cols === 0 && this._rows === 0) {
@@ -2220,6 +2195,10 @@ export class TerminalInstance extends Disposable implements ITerminalInstance {
 	}
 
 	async reuseTerminal(shell: IShellLaunchConfig, reset: boolean = false): Promise<void> {
+		const cwd = typeof shell.cwd === 'string' ? shell.cwd : shell.cwd?.fsPath;
+		if (!await this._canLaunchProcess(cwd ?? this._cwd)) {
+			return;
+		}
 		// Unsubscribe any key listener we may have.
 		this._pressAnyKeyToCloseListener?.dispose();
 		this._pressAnyKeyToCloseListener = undefined;
@@ -2294,8 +2273,45 @@ export class TerminalInstance extends Disposable implements ITerminalInstance {
 		}
 	}
 
+	private async _canLaunchProcess(cwd: string | undefined): Promise<boolean> {
+		if (this.isDisposed) {
+			return false;
+		}
+		const trusted = await this._trust();
+		if (this.isDisposed) {
+			return false;
+		}
+		if (!trusted) {
+			this._onProcessExit({
+				message: nls.localize(
+					'workspaceNotTrustedCreateTerminal',
+					'Cannot launch a terminal process in an untrusted workspace'
+				)
+			});
+			return false;
+		}
+		if (
+			this._workspaceContextService.getWorkspace().folders.length === 0 &&
+			cwd &&
+			this._userHome &&
+			normalizeDriveLetter(cwd) !== normalizeDriveLetter(this._userHome)
+		) {
+			// something strange is going on if cwd is not userHome in an empty workspace
+			this._onProcessExit({
+				message: nls.localize(
+					'workspaceEmptyCreateTerminalCwd',
+					'Cannot launch a terminal process in an empty workspace with cwd {0} different from userHome {1}',
+					cwd,
+					this._userHome
+				)
+			});
+			return false;
+		}
+		return true;
+	}
+
 	private async _trust(): Promise<boolean> {
-		if (this._configurationService.getValue(TerminalSettingId.AllowInUntrustedWorkspace)) {
+		if (this._configurationService.getValue(TerminalSettingId.AllowInUntrustedWorkspace) === true) {
 			this._logService.info(`Workspace trust check bypassed due to ${TerminalSettingId.AllowInUntrustedWorkspace}`);
 			return true;
 		}

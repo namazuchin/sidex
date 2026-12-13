@@ -43,6 +43,10 @@ import { IUserDataInitializationService } from '../../userData/browser/userDataI
 import { IUserDataProfileService } from '../../userDataProfile/common/userDataProfile.js';
 import { AsyncIterableEmitter, AsyncIterableProducer } from '../../../../base/common/async.js';
 
+function extensionsEnabled(): boolean {
+	return (globalThis as any).__SIDEX_TAURI__ !== true;
+}
+
 export class ExtensionService extends AbstractExtensionService implements IExtensionService {
 
 	constructor(
@@ -119,7 +123,9 @@ export class ExtensionService extends AbstractExtensionService implements IExten
 	}
 
 	protected override async _initialize(): Promise<void> {
-		await this._userDataInitializationService.initializeInstalledExtensions(this._instantiationService);
+		if (extensionsEnabled()) {
+			await this._userDataInitializationService.initializeInstalledExtensions(this._instantiationService);
+		}
 		await super._initialize();
 	}
 
@@ -129,11 +135,16 @@ export class ExtensionService extends AbstractExtensionService implements IExten
 			this._scanWebExtensionsPromise = (async () => {
 				const system: IExtensionDescription[] = [], user: IExtensionDescription[] = [], development: IExtensionDescription[] = [];
 				try {
-					await Promise.all([
-						this._webExtensionsScannerService.scanSystemExtensions().then(extensions => system.push(...extensions.map(e => toExtensionDescription(e)))),
-						this._webExtensionsScannerService.scanUserExtensions(this._userDataProfileService.currentProfile.extensionsResource, { skipInvalidExtensions: true }).then(extensions => user.push(...extensions.map(e => toExtensionDescription(e)))),
-						this._webExtensionsScannerService.scanExtensionsUnderDevelopment().then(extensions => development.push(...extensions.map(e => toExtensionDescription(e, true))))
-					]);
+					const scanSystem = this._webExtensionsScannerService.scanSystemExtensions().then(extensions => system.push(...extensions.map(e => toExtensionDescription(e))));
+					if (extensionsEnabled()) {
+						await Promise.all([
+							scanSystem,
+							this._webExtensionsScannerService.scanUserExtensions(this._userDataProfileService.currentProfile.extensionsResource, { skipInvalidExtensions: true }).then(extensions => user.push(...extensions.map(e => toExtensionDescription(e)))),
+							this._webExtensionsScannerService.scanExtensionsUnderDevelopment().then(extensions => development.push(...extensions.map(e => toExtensionDescription(e, true))))
+						]);
+					} else {
+						await scanSystem;
+					}
 				} catch (error) {
 					this._logService.error(error);
 				}
@@ -245,6 +256,9 @@ class BrowserExtensionHostFactory implements IExtensionHostFactory {
 	) { }
 
 	createExtensionHost(runningLocations: ExtensionRunningLocationTracker, runningLocation: ExtensionRunningLocation, isInitialStart: boolean): IExtensionHost | null {
+		if (!extensionsEnabled()) {
+			return null;
+		}
 		switch (runningLocation.kind) {
 			case ExtensionHostKind.LocalProcess: {
 				return null;

@@ -83,7 +83,8 @@ import { IStorageService, StorageScope, StorageTarget } from '../../../../platfo
 import { IUriIdentityService } from '../../../../platform/uriIdentity/common/uriIdentity.js';
 import { ITelemetryService } from '../../../../platform/telemetry/common/telemetry.js';
 import { IUserDataProfilesService } from '../../../../platform/userDataProfile/common/userDataProfile.js';
-import { createCommandUri, IMarkdownString, MarkdownString } from '../../../../base/common/htmlContent.js';
+import { createCommandUri, escapeMarkdownSyntaxTokens, IMarkdownString, MarkdownString } from '../../../../base/common/htmlContent.js';
+import { escapeIcons } from '../../../../base/common/iconLabels.js';
 import { verifiedPublisherIcon } from './extensionsIcons.js';
 import { Codicon } from '../../../../base/common/codicons.js';
 import { IStringDictionary } from '../../../../base/common/collections.js';
@@ -1272,6 +1273,8 @@ export class ExtensionManagementService
 			}
 		};
 
+		const escapeLabel = (label: string) => escapeMarkdownSyntaxTokens(escapeIcons(label.replace(/\s+/g, ' '))).replace(/[<:.@]/g, '\\$&');
+
 		const getPublisherLink = ({
 			publisherDisplayName,
 			publisherLink
@@ -1279,7 +1282,8 @@ export class ExtensionManagementService
 			publisherDisplayName: string;
 			publisherLink?: string;
 		}) => {
-			return publisherLink ? `[${publisherDisplayName}](${publisherLink})` : publisherDisplayName;
+			const label = escapeLabel(publisherDisplayName);
+			return publisherLink ? `[${label}](${publisherLink})` : label;
 		};
 
 		const unverifiedLink = 'https://aka.ms/vscode-verify-publisher';
@@ -1305,7 +1309,7 @@ export class ExtensionManagementService
 							allPublishers.length - 1
 						);
 
-		const customMessage = new MarkdownString('', { supportThemeIcons: true, isTrusted: true });
+		const customMessage = new MarkdownString('', { supportThemeIcons: true, isTrusted: { enabledCommands: ['extension.open'] } });
 
 		if (untrustedExtensions.length === 1) {
 			const extension = untrustedExtensions[0];
@@ -1315,7 +1319,7 @@ export class ExtensionManagementService
 					localize(
 						'extension published by message',
 						'The extension {0} is published by {1}.',
-						`[${extension.displayName}](${extension.detailsLink})`,
+						`[${escapeLabel(extension.displayName)}](${extension.detailsLink})`,
 						getPublisherLink(extension)
 					)
 				);
@@ -1360,7 +1364,7 @@ export class ExtensionManagementService
 					localize(
 						'message1',
 						"The extension {0} is published by {1}. This is the first extension you're installing from this publisher.",
-						`[${extension.displayName}](${extension.detailsLink})`,
+						`[${escapeLabel(extension.displayName)}](${extension.detailsLink})`,
 						getPublisherLink(extension)
 					)
 				);
@@ -1383,7 +1387,7 @@ export class ExtensionManagementService
 					'verifiedPublisherWithName',
 					'{0} has verified ownership of {1}.',
 					getPublisherLink(publisher),
-					`[$(link-external) ${URI.parse(publisher.publisherDomain!.link).authority}](${publisher.publisherDomain!.link})`
+					`[$(link-external) ${escapeLabel(URI.parse(publisher.publisherDomain!.link).authority)}](${publisher.publisherDomain!.link})`
 				);
 				customMessage.appendMarkdown(`$(${verifiedPublisherIcon.id})&nbsp;${publisherVerifiedMessage}`);
 			}
@@ -1719,7 +1723,7 @@ export class ExtensionManagementService
 		// Check if the extension is allowed by publisher or extension id
 		if (
 			this.allowedExtensionsService.allowedExtensionsConfigValue &&
-			this.allowedExtensionsService.isAllowed(extension)
+			this.allowedExtensionsService.isAllowed(extension) === true
 		) {
 			return true;
 		}
@@ -1729,7 +1733,7 @@ export class ExtensionManagementService
 
 	private isPublisherUserTrusted(publisher: string): boolean {
 		const trustedPublishers = this.getTrustedPublishersFromStorage();
-		return !!trustedPublishers[publisher];
+		return Object.hasOwn(trustedPublishers, publisher) && !!trustedPublishers[publisher];
 	}
 
 	getTrustedPublishers(): IPublisherInfo[] {

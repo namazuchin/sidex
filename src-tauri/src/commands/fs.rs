@@ -41,6 +41,17 @@ pub fn get_cwd() -> Result<String, String> {
 
 #[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
+pub fn realpath_file(path: String) -> Result<String, String> {
+    validate_path(&path)?;
+    std::fs::canonicalize(path)
+        .map_err(|e| e.to_string())?
+        .into_os_string()
+        .into_string()
+        .map_err(|_| "canonical path is not UTF-8".to_string())
+}
+
+#[allow(clippy::needless_pass_by_value)]
+#[tauri::command]
 pub fn read_file(path: String) -> Result<String, String> {
     validate_path(&path)?;
     ws::read_file(Path::new(&path)).map_err(|e| io_err(&path, &e))

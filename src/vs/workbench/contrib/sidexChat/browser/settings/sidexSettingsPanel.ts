@@ -5,6 +5,7 @@
  *  so it inherits all workbench CSS directly with no custom overrides.
  *--------------------------------------------------------------------------------------------*/
 
+import { localize } from '../../../../../nls.js';
 import { Disposable, DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { ensureSettingsStyles } from './sidexSettingsStyles.js';
 import { GeneralSection } from './sections/generalSection.js';
@@ -30,19 +31,19 @@ export interface SettingsSection {
 }
 
 const NAV_ITEMS: NavItem[] = [
-	{ id: 'general', label: 'General', icon: 'codicon-account' },
-	{ id: 'plan-usage', label: 'Usage', icon: 'codicon-graph' },
+	{ id: 'general', label: localize('general', 'General'), icon: 'codicon-account' },
+	{ id: 'plan-usage', label: localize('usage', 'Usage'), icon: 'codicon-graph' },
 	{ type: 'separator' },
-	{ id: 'models', label: 'Models', icon: 'codicon-circuit-board' },
-	{ id: 'rules', label: 'Customizations', icon: 'codicon-file-text' },
-	{ id: 'tools', label: 'Tools & MCPs', icon: 'codicon-tools' },
-	{ id: 'configuration', label: 'Configuration', icon: 'codicon-gear' },
+	{ id: 'models', label: localize('models', 'Models'), icon: 'codicon-circuit-board' },
+	{ id: 'rules', label: localize('customizations', 'Customizations'), icon: 'codicon-file-text' },
+	{ id: 'tools', label: localize('tools', 'Tools & MCPs'), icon: 'codicon-tools' },
+	{ id: 'configuration', label: localize('configuration', 'Configuration'), icon: 'codicon-gear' },
 	{ type: 'separator' },
-	{ id: 'preferences', label: 'Preferences', icon: 'codicon-settings' },
-	{ id: 'notifications', label: 'Notifications', icon: 'codicon-bell' },
+	{ id: 'preferences', label: localize('preferences', 'Preferences'), icon: 'codicon-settings' },
+	{ id: 'notifications', label: localize('notifications', 'Notifications'), icon: 'codicon-bell' },
 	{ type: 'separator' },
-	{ id: 'indexing', label: 'Indexing & Stats', icon: 'codicon-database' },
-	{ id: 'privacy', label: 'Privacy', icon: 'codicon-lock' },
+	{ id: 'indexing', label: localize('indexing', 'Indexing & Stats'), icon: 'codicon-database' },
+	{ id: 'privacy', label: localize('privacy', 'Privacy'), icon: 'codicon-lock' },
 ];
 
 let _instance: SidexSettingsPanel | null = null;
@@ -277,7 +278,7 @@ export class SidexSettingsPanel extends Disposable {
 		nameContainer.className = 'monaco-icon-name-container';
 		const labelName = document.createElement('a');
 		labelName.className = 'label-name';
-		labelName.textContent = 'Settings';
+		labelName.textContent = localize('settings', 'Settings');
 		nameContainer.appendChild(labelName);
 		labelContainer.appendChild(nameContainer);
 		iconLabel.appendChild(labelContainer);
@@ -397,8 +398,8 @@ export class SidexSettingsPanel extends Disposable {
 
 		const searchInput = document.createElement('input');
 		searchInput.type = 'text';
-		searchInput.placeholder = 'Search settings';
-		searchInput.setAttribute('aria-label', 'Search settings');
+		searchInput.placeholder = localize('searchSettings', 'Search settings');
+		searchInput.setAttribute('aria-label', localize('searchSettings', 'Search settings'));
 		searchInput.addEventListener('input', () => this._filterNav(searchInput.value));
 		searchWrapper.appendChild(searchInput);
 		searchContainer.appendChild(searchWrapper);

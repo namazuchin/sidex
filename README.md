@@ -33,13 +33,9 @@ SideX is a port of Visual Studio Code that replaces Electron with [Tauri](https:
 
 ## Why
 
-VSCode's memory useage is almost entirely from its bundled Chromium, not the editor itself. Tauri replaces that with the webview already on your system — WKWebView on macOS, WebView2 on Windows — shared across apps and costing almost nothing extra.
-
-<p align="center">
-  <img src="./docs/assets/compare.jpg" alt="SideX 16.4 MB vs Visual Studio Code 797.8 MB" width="760">
-</p>
-
-RAM savings are most tested on macOS, WKWebView is shared with Safari. On Windows the picture is more nuanced — WebView2 memory can look higher depending on how it's measured, and [it's an active area in the Tauri ecosystem](https://github.com/tauri-apps/tauri/issues/5889). The target is **under 200 MB at idle** on macOS. We'll publish real benchmarks once the app is stable enough for them to be meaningful.
+This fork targets Apple Silicon macOS with 8 GB of RAM. It uses the system
+WKWebView without a bundled Chromium or Electron runtime. For comparable CPU and
+memory measurements, see the [test procedure](docs/apple-silicon-operations.md).
 
 ---
 
@@ -52,8 +48,8 @@ RAM savings are most tested on macOS, WKWebView is shared with Safari. On Window
 - Integrated terminal — full PTY via Rust, shell detection, resize, signals
 - Git — status, diff, log, stage, commit, branch, push/pull/fetch, stash, reset
 - Themes — multiple built-in themes from the VSCode catalogue
-- Native OS menus (macOS, Windows, Linux)
-- Extension installation from [Open VSX](https://open-vsx.org/)
+- Native macOS menus
+- [Opt-in built-in features](docs/builtin-features.md) for Markdown editing, enhanced preview, clipboard images, and remote text files
 - File watching, file search, full-text search, Rust-backed search index
 - SQLite storage, document management (autosave, undo/redo, encoding)
 - Built-in AI agent — chat, inline diffs, shell commands, multi-file edits; bring your own model provider, no account needed (see [AI Agent](#ai-agent))
@@ -66,7 +62,7 @@ SideX has a built-in coding agent, and it needs no SideX account of any kind —
 
 ### How it starts
 
-On launch, the app spawns its own agent server (`sidexai/sidex-server`, written in Go) as a child process bound to `127.0.0.1` on a random free port. It's supervised from [`src-tauri/src/server.rs`](./src-tauri/src/server.rs) and stopped when the app exits. If the server binary isn't built, the rest of the editor still works — the chat panel just reports itself as disconnected.
+When `sidex.ai.enabled` is enabled in user settings, the app starts its agent server at launch (`sidexai/sidex-server`, written in Go) as a child process bound to `127.0.0.1` on a random free port. It's supervised from [`src-tauri/src/server.rs`](./src-tauri/src/server.rs) and stopped when the app exits. If the server binary isn't built, the rest of the editor still works — the chat panel just reports itself as disconnected.
 
 ### Bring your own model
 
@@ -107,22 +103,21 @@ The app looks for a binary at that path automatically when running from a source
 ### Run in Development
 
 ```bash
-git clone https://github.com/Sidenai/sidex.git
+git clone https://github.com/namazuchin/sidex.git
 cd sidex
-npm install
-npm run tauri dev
+npm ci
+npm run tauri dev -- --target aarch64-apple-darwin
 ```
 
 ### Build from Source
 
 ```bash
-npm install
-npx tauri build
+npm ci
+npm run tauri build -- --target aarch64-apple-darwin
 ```
 
-`npx tauri build` runs the frontend build for you (`npm run build`), which already raises Vite's Node heap limit to 12 GB internally — no `NODE_OPTIONS` needed on a normal machine. If you still hit an out-of-memory error, raise it further yourself with `NODE_OPTIONS="--max-old-space-size=16384"` before the command.
-
-First build takes 5–10 minutes (Rust compile time). Pre-built binaries are not distributed yet.
+Building the frontend and Rust application requires more headroom than running
+the editor. Use the Apple Silicon CI checks for verification on low-disk hosts.
 
 Everything above runs standalone, with no account and no setup. Want the chat panel connected too? See [AI Agent](#ai-agent) above — building the agent server is a separate, optional step.
 
@@ -179,7 +174,7 @@ sidex/
 | File watching | notify crate (FSEvents on macOS) |
 | Search | dashmap + rayon + regex (parallel, Rust) |
 | Storage | SQLite via rusqlite |
-| Extensions | Open VSX registry |
+| Built-in features | Workbench commands and macOS APIs |
 | Agent server | Go, own process on loopback ([`sidexai/sidex-server`](./sidexai/sidex-server)) |
 
 For a deeper dive, see [ARCHITECTURE.md](./ARCHITECTURE.md)
@@ -215,3 +210,28 @@ This was released early to get outside contributors involved.
 ## License
 
 MIT — SideX is a port of [Visual Studio Code (Code - OSS)](https://github.com/microsoft/vscode), which is also MIT licensed. See [LICENSE](./LICENSE) for details.
+
+## Display language
+
+Choose **SideX → Configure Display Language…** or run **Configure Display
+Language** from the command palette. Select **日本語** or **English**, then
+confirm Reload. The same command is available from **SideX Settings →
+Preferences → Display Language**. The default is English.
+
+The Japanese catalog ships with the app and loads only when Japanese is
+selected. It covers matching VS Code workbench strings, including the editor,
+Explorer, search, Git, terminal, Settings and command palette, plus the macOS
+menu and selected SideX settings, chat controls and Markdown preview labels.
+Untranslated strings and ambiguous or changed source messages display in English.
+Optional extension interfaces and some SideX dialogs are still partly in English.
+
+The catalog uses the [Microsoft Japanese Language Pack](https://github.com/microsoft/vscode-loc/tree/fceed4cf4f54d4c1e2c9cab2816f947cc8149563/i18n/vscode-language-pack-ja)
+from commit `fceed4cf4f54d4c1e2c9cab2816f947cc8149563` (2026-03-31). The
+[MIT notice](public/nls/LICENSE-vscode-loc.md) ships next to the catalog.
+The source translation file's SHA-256 is
+`defb31fda11891b1a9d9c6e4218f496bba67e499cb390e8b1c65b30266582783`.
+To regenerate from that file with existing npm dependencies installed:
+
+```sh
+node --experimental-strip-types scripts/generate-ja-catalog.mjs /path/to/main.i18n.json
+```
