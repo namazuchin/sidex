@@ -48,10 +48,10 @@ concurrency:
 
 jobs:
   frontend:
-    name: Vite production build (arm64)
+    name: Vite production build and SideX.app (arm64)
     if: github.event_name == 'pull_request' && github.repository == 'namazuchin/sidex'
     runs-on: macos-15
-    timeout-minutes: 12
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -68,6 +68,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Build production frontend
+        timeout-minutes: 8
         env:
           SIDEX_VITE_HEAP_MB: '4096'
         run: /usr/bin/time -l npm run build
@@ -94,6 +95,50 @@ jobs:
           assert.ok(Object.keys(japanese.messages).length > 0, 'Missing bundled Japanese messages');
           JS
           df -h .
+
+      - name: Install Rust stable for the app bundle
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 4
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Link and bundle SideX.app
+        timeout-minutes: 24
+        env:
+          CARGO_INCREMENTAL: '0'
+        run: |
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/sidex-native-target"
+          trap 'df -h "$RUNNER_TEMP"' EXIT
+          df -h "$RUNNER_TEMP"
+          npm run tauri -- --version
+          # The dev profile keeps the native check bounded. Tauri build embeds dist.
+          /usr/bin/time -l npm run tauri -- build --debug --ci --no-sign \
+            --target aarch64-apple-darwin --bundles app \
+            --config '{"build":{"beforeBuildCommand":null},"bundle":{"createUpdaterArtifacts":false}}' \
+            -- --locked
+
+      - name: Verify the arm64 app bundle
+        run: |
+          output="$RUNNER_TEMP/sidex-native-target/aarch64-apple-darwin/debug/bundle"
+          app="$output/macos/SideX.app"
+          plist="$app/Contents/Info.plist"
+          binary="$app/Contents/MacOS/SideX"
+          resources="$app/Contents/Resources"
+          plist_value() { /usr/bin/plutil -extract "$1" raw -o - "$plist"; }
+
+          /usr/bin/plutil -lint "$plist"
+          test "$(plist_value CFBundleIdentifier)" = dev.sidex.app
+          test "$(plist_value CFBundlePackageType)" = APPL
+          test "$(plist_value CFBundleExecutable)" = SideX
+          test "$(plist_value CFBundleShortVersionString)" = "$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          test -n "$(plist_value NSDocumentsFolderUsageDescription)"
+          test -x "$binary"
+          test "$(/usr/bin/lipo -archs "$binary")" = arm64
+          test -s "$resources/$(plist_value CFBundleIconFile)"
+          test -s "$resources/shell-integration/shellIntegration-rc.zsh"
+          test -s "$resources/extension-host/server.cjs"
+          test -z "$(find "$output" -type f \( -name '*.dmg' -o -name '*.app.tar.gz' \) -print -quit)"
+          du -sh "$app"
 
   rust-test:
     name: cargo test (aarch64-apple-darwin)
