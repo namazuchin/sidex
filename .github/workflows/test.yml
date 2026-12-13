@@ -30,6 +30,7 @@ on:
       - "vite.config.ts"
       - "scripts/generate-extension-meta.js"
       - "scripts/postbuild.js"
+      - "scripts/smoke-native-window.m"
       - "scripts/test-security.mjs"
       - "scripts/vite-plugin-nls.ts"
       - "package*.json"
@@ -139,6 +140,21 @@ jobs:
           test -s "$resources/extension-host/server.cjs"
           test -z "$(find "$output" -type f \( -name '*.dmg' -o -name '*.app.tar.gz' \) -print -quit)"
           du -sh "$app"
+
+      - name: Observe the packaged native window
+        timeout-minutes: 1
+        run: |
+          if [[ -e .env || -L .env ]]; then
+            echo "UNVERIFIED: a project environment file would be read at startup."
+            exit 1
+          fi
+          scratch="$(mktemp -d "$RUNNER_TEMP/sidex-window-smoke.XXXXXX")"
+          mkdir "$scratch/home" "$scratch/tmp"
+          /usr/bin/xcrun clang -fobjc-arc -Wall -Wextra -Werror \
+            -framework Foundation -framework CoreGraphics \
+            scripts/smoke-native-window.m -o "$scratch/observe"
+          binary="$RUNNER_TEMP/sidex-native-target/aarch64-apple-darwin/debug/bundle/macos/SideX.app/Contents/MacOS/SideX"
+          "$scratch/observe" "$binary" "$scratch"
 
   rust-test:
     name: cargo test (aarch64-apple-darwin)
