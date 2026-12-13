@@ -24,8 +24,18 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "src/**"
+      - "public/**"
+      - "extensions/**"
+      - "index.html"
+      - "vite.config.ts"
+      - "scripts/generate-extension-meta.js"
+      - "scripts/postbuild.js"
       - "scripts/test-security.mjs"
+      - "scripts/vite-plugin-nls.ts"
       - "package*.json"
+
+permissions:
+  contents: read
 
 env:
   RUST_BACKTRACE: 1
@@ -37,6 +47,54 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  frontend:
+    name: Vite production build (arm64)
+    if: github.event_name == 'pull_request' && github.repository == 'namazuchin/sidex'
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install locked frontend dependencies
+        run: |
+          test "$(uname -m)" = arm64
+          df -h .
+          npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Build production frontend
+        env:
+          SIDEX_VITE_HEAP_MB: '4096'
+        run: /usr/bin/time -l npm run build
+
+      - name: Verify frontend bundle
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync, statSync } from 'node:fs';
+
+          const html = readFileSync('dist/index.html', 'utf8');
+          const entry = html.match(/<script\b(?=[^>]*\btype="module")[^>]*\bsrc="\/(assets\/[^"]+\.js)"/)?.[1];
+          assert.ok(entry, 'Missing the compiled HTML module entry');
+          for (const file of [
+            entry, 'assets/editorWorker.js', 'assets/textMateWorker.js', 'assets/nls.js',
+            'builtin-extensions.js', 'extensions-meta.json', 'webview-pre/index.html',
+            'webview-pre/service-worker.js'
+          ]) {
+            assert.ok(statSync(`dist/${file}`).size > 0, `Empty bundle file: ${file}`);
+          }
+          const messages = JSON.parse(readFileSync('dist/nls.messages.json', 'utf8'));
+          const japanese = JSON.parse(readFileSync('dist/nls/ja.json', 'utf8'));
+          assert.ok(Array.isArray(messages) && messages.length > 0, 'Missing compiled NLS entries');
+          assert.ok(Object.keys(japanese.messages).length > 0, 'Missing bundled Japanese messages');
+          JS
+          df -h .
+
   rust-test:
     name: cargo test (aarch64-apple-darwin)
     runs-on: macos-15
