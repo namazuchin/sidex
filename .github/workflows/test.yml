@@ -40,3 +40,38 @@ jobs:
   rust-test:
     name: cargo test (aarch64-apple-darwin)
     runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify Apple Silicon build prerequisites
+        run: |
+          test "$(uname -m)" = arm64
+          xcode-select -p
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      - name: Run focused security tests
+        run: npm run test:security
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          key: test-aarch64-apple-darwin
+
+      - name: Run app tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --target aarch64-apple-darwin
+
+      - name: Verify SSH rejects before opening transport
+        run: cargo test --locked --target aarch64-apple-darwin -p sidex-remote ssh_connect_is_disabled_before_opening_transport

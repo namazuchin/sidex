@@ -34,3 +34,24 @@ jobs:
   check:
     name: cargo check (aarch64-apple-darwin)
     runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify Apple Silicon build prerequisites
+        run: |
+          test "$(uname -m)" = arm64
+          xcode-select -p
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          key: check-aarch64-apple-darwin
+
+      - name: Cargo check
+        run: cargo check --locked --manifest-path src-tauri/Cargo.toml --target aarch64-apple-darwin
