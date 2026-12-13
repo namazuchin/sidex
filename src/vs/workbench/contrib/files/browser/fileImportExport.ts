@@ -739,15 +739,13 @@ export class FileDownload {
 				return;
 			}
 
-			// Web: use DOM APIs to download files with optional support
-			// for folders and large files
-			if (isWeb) {
+			// SideX exports local resources through its save dialog and file service.
+			const isSideXLocalResource = (globalThis as any).__SIDEX_TAURI__ === true && source.resource.scheme === Schemas.file;
+			if (isWeb && !isSideXLocalResource) {
 				await this.doDownloadBrowser(source.resource, progress, cts);
-			}
-
-			// Native: use working copy file service to get at the contents
-			else {
-				await this.doDownloadNative(source, progress, cts);
+			} else {
+				// The file service deletes an existing destination before a copy with overwrite.
+				await this.doDownloadNative(source, progress, cts, !isSideXLocalResource);
 			}
 		}
 	}
@@ -765,9 +763,6 @@ export class FileDownload {
 
 		const maxBlobDownloadSize = 32 * ByteSize.MB; // avoid to download via blob-trick >32MB to avoid memory pressure
 
-		// SideX: no browser File System Access API in Tauri. Fall through to the
-		// traditional file download path for single files; directory downloads are
-		// unsupported here (folders are exported via File → Export Folder instead).
 		if (stat.isFile) {
 			let bufferOrUri: Uint8Array | URI;
 			try {
@@ -936,7 +931,8 @@ export class FileDownload {
 	private async doDownloadNative(
 		explorerItem: ExplorerItem,
 		progress: IProgress<IProgressStep>,
-		cts: CancellationTokenSource
+		cts: CancellationTokenSource,
+		overwrite: boolean
 	): Promise<void> {
 		progress.report({ message: explorerItem.name });
 
@@ -974,7 +970,7 @@ export class FileDownload {
 
 			// Perform download
 			await this.explorerService.applyBulkEdit(
-				[new ResourceFileEdit(explorerItem.resource, destination, { overwrite: true, copy: true })],
+				[new ResourceFileEdit(explorerItem.resource, destination, { overwrite, copy: true })],
 				{
 					undoLabel: localize('downloadBulkEdit', 'Download {0}', explorerItem.name),
 					progressLabel: localize('downloadingBulkEdit', 'Downloading {0}', explorerItem.name),

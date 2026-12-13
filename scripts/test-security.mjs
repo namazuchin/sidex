@@ -28,6 +28,7 @@ registerHooks({
 });
 
 const { CancellationToken } = await import('../src/vs/base/common/cancellation.js');
+const { builtinExtensionsPath, FileAccess } = await import('../src/vs/base/common/network.js');
 const { extUri } = await import('../src/vs/base/common/resources.js');
 const { URI } = await import('../src/vs/base/common/uri.js');
 const { ConfigurationModelParser } = await import('../src/vs/platform/configuration/common/configurationModels.js');
@@ -148,6 +149,25 @@ test('WebView accepts a normalized path inside the preview directory', () => {
 	const result = getResourceToLoad(URI.file('/blog/images/./drawing.png'), [URI.file('/blog')], { extUri });
 	assert.equal(result?.path, '/blog/images/drawing.png');
 	assert.equal(getResourceToLoad(URI.file('/other/drawing.png'), [URI.file('/blog')], { extUri }), undefined);
+});
+
+test('SideX keeps bundled assets on the app origin without registering a local file scheme', () => {
+	const localFile = URI.file('/drafts/cover.png');
+	const originalTauriFlag = globalThis.__SIDEX_TAURI__;
+	const originalFileRoot = globalThis._VSCODE_FILE_ROOT;
+	try {
+		globalThis.__SIDEX_TAURI__ = false;
+		const ordinaryUri = FileAccess.uriToBrowserUri(localFile).toString();
+		globalThis.__SIDEX_TAURI__ = true;
+		globalThis._VSCODE_FILE_ROOT = 'tauri://localhost/src/';
+		assert.equal(FileAccess.uriToBrowserUri(localFile).toString(), ordinaryUri);
+		assert.equal(FileAccess.asBrowserUri(builtinExtensionsPath).toString(), 'tauri://localhost/extensions');
+		const rust = readFileSync(new URL('../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+		assert.doesNotMatch(rust, /"sidex-asset"/);
+	} finally {
+		globalThis.__SIDEX_TAURI__ = originalTauriFlag;
+		globalThis._VSCODE_FILE_ROOT = originalFileRoot;
+	}
 });
 
 test('A relative Markdown image uses the workbench resource origin with the Tauri asset protocol disabled', () => {

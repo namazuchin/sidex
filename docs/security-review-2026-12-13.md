@@ -115,8 +115,9 @@ CVE リンクは [MSRC Security Update Guide](https://msrc.microsoft.com/update-
   通常 Markdown の相対画像は `asWebviewUri` と WebView の resource loader を経由し、許可範囲は文書の親ディレクトリ。
   Tauri 標準の asset protocol を使う製品コードは確認できなかったため、全ホーム・一時ディレクトリの許可と Cargo の `protocol-asset` feature を外した。
   Tauri 2.10.3 はこの feature が有効な場合に標準スキームを登録する。 [固定版のスキーム登録](https://docs.rs/crate/tauri/2.10.3/source/src/manager/webview.rs)
-  `FileAccess` の `sidex-asset` は別経路で、実パス化と拒否リストはあるが許可ルートによる制限はない。
-  通常の相対画像の軽量テストを追加。実アプリでの表示、独自プロトコルの範囲見直し、同時ファイル差し替えの検査は保留。
+  独自の `sidex-asset` 登録と `FileAccess` の変換を削除。同梱資産はアプリの既存オリジンを使い、
+  エクスプローラーで明示的にダウンロードするローカルファイルは既存の保存ダイアログとファイルコピーを使い、既存の保存先は上書きしない。
+  通常の相対画像と同梱資産のURIを軽量テストで確認。実アプリでの表示・操作と、既存 WebView リソース経路の同時ファイル差し替えの検査は保留。
 - GitHub の公開 workflow と R2/CDN の配布経路は削除した。macOS の .app/.dmg 設定を保持。
   Tauri updater プラグイン設定、更新 IPC、環境変数によるフィード選択、フロントエンドの定期確認を除去。
   共有 Rust updater クレートは workspace のソースとして残るが、アプリから参照しない。
