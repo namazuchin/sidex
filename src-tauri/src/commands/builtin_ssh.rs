@@ -1,5 +1,4 @@
 //! One-shot SFTP over the system OpenSSH client. The existing russh transport stays disabled.
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Mutex;
@@ -110,6 +109,7 @@ const SSH_OPTIONS: &[&str] = &[
     "-oBatchMode=yes",
     "-oAddKeysToAgent=no",
     "-oNoHostAuthenticationForLocalhost=no",
+    "-oCheckHostIP=no",
     "-oUpdateHostKeys=no",
     "-oVerifyHostKeyDNS=no",
     "-oKnownHostsCommand=none",
@@ -121,6 +121,8 @@ const SSH_OPTIONS: &[&str] = &[
     "-oForkAfterAuthentication=no",
     "-oClearAllForwardings=yes",
     "-oForwardAgent=no",
+    "-oForwardX11=no",
+    "-oTunnel=no",
     "-oProxyCommand=none",
     "-oProxyJump=none",
     "-oConnectTimeout=10",
@@ -134,6 +136,7 @@ fn sftp_command(alias: &str, config: &Path, home: &Path) -> tokio::process::Comm
         .args(SSH_OPTIONS)
         .arg(alias)
         .current_dir(home)
+        .env_remove("LC_ALL")
         .env("LC_TIME", "C")
         .process_group(0)
         .stdin(Stdio::piped())
@@ -143,21 +146,43 @@ fn sftp_command(alias: &str, config: &Path, home: &Path) -> tokio::process::Comm
     command
 }
 
+struct SftpChild(tokio::process::Child);
+
+impl SftpChild {
+    fn terminate(&mut self) {
+        // The unreaped child owns the fresh process group from process_group(0).
+        // An already reaped child has no id and must never be signalled.
+        let group = self.0.id().and_then(|id| i32::try_from(id).ok()).and_then(Pid::from_raw);
+        if let Some(group) = group {
+            if kill_process_group(group, Signal::KILL).is_err() {
+                let _ = self.0.start_kill();
+            }
+        }
+    }
+}
+
+impl Drop for SftpChild {
+    fn drop(&mut self) {
+        self.terminate();
+    }
+}
+
 impl Operation<'_> {
     async fn batch(&mut self, alias: &str, commands: &str) -> Result<String, String> {
-        super::settings::require_user_feature(self.app, SSH_FEATURE)?;
         let mut child = {
             let active = self.state.0.lock().map_err(|error| error.to_string())?;
             if !active.as_ref().is_some_and(Option::is_some) {
                 return Err("SFTP request cancelled".to_string());
             }
+            super::settings::require_user_feature(self.app, SSH_FEATURE)?;
             let home = dirs::home_dir().ok_or("no home folder")?;
-            sftp_command(alias, &ssh_config()?, &home)
+            let child = sftp_command(alias, &ssh_config()?, &home)
                 .spawn()
-                .map_err(|error| error.to_string())?
+                .map_err(|error| error.to_string())?;
+            SftpChild(child)
         };
-        let mut input = child.stdin.take().ok_or("missing SFTP input pipe")?;
-        let stdout = child.stdout.take().ok_or("missing SFTP output pipe")?;
+        let mut input = child.0.stdin.take().ok_or("missing SFTP input pipe")?;
+        let stdout = child.0.stdout.take().ok_or("missing SFTP output pipe")?;
 
         let result = {
             let transfer = async {
@@ -169,7 +194,7 @@ impl Operation<'_> {
                 if output.len() as u64 > OUTPUT_LIMIT {
                     return Err("SFTP output is too large".to_string());
                 }
-                if !child.wait().await.map_err(|error| error.to_string())?.success() {
+                if !child.0.wait().await.map_err(|error| error.to_string())?.success() {
                     return Err("SFTP request failed. Check host keys, credentials and remote permissions.".to_string());
                 }
                 String::from_utf8(output).map_err(|_| "SFTP output is not UTF-8".to_string())
@@ -183,33 +208,33 @@ impl Operation<'_> {
             }
         };
         if result.is_err() {
-            if let Some(group) = child.id().and_then(|id| Pid::from_raw(id as i32)) {
-                if kill_process_group(group, Signal::KILL).is_err() {
-                    let _ = child.start_kill();
-                }
-                let _ = child.wait().await;
-            }
+            child.terminate();
+            let _ = child.0.wait().await;
         }
         result
     }
 
-    async fn regular_file(&mut self, alias: &str, path: &str) -> Result<(), String> {
+    async fn regular_file(&mut self, alias: &str, path: &str) -> Result<RemoteEntry, String> {
         quoted_path(path)?;
         let (directory, name) = path.rsplit_once('/').ok_or("expected an absolute remote path")?;
         let directory = if directory.is_empty() { "/" } else { directory };
         let listing = self.batch(alias, &format!("@cd {}\n@ls -lan\n", quoted_path(directory)?)).await?;
-        if !listing.lines().filter_map(parse_entry).any(|entry| {
+        listing.lines().filter_map(parse_entry).find(|entry| {
             entry.name == name && !entry.directory && entry.size <= TEXT_LIMIT
-        }) {
-            return Err("select a regular remote file no larger than 1 MiB".to_string());
-        }
-        Ok(())
+        }).ok_or_else(|| "select a regular remote file no larger than 1 MiB".to_string())
     }
 
-    async fn download(&mut self, alias: &str, path: &str, destination: &Path) -> Result<String, String> {
-        self.regular_file(alias, path).await?;
+    async fn download(
+        &mut self,
+        alias: &str,
+        path: &str,
+        destination: &Path,
+    ) -> Result<(String, u32), String> {
+        let entry = self.regular_file(alias, path).await?;
         let local = quoted_path(destination.to_str().ok_or("temporary path is not UTF-8")?)?;
-        self.batch(alias, &format!("@get -p {} {local}\n", quoted_path(path)?)).await?;
+        // The destination is already a private tempfile. Never copy a remote
+        // executable bit or other remote mode onto a local file.
+        self.batch(alias, &format!("@get {} {local}\n", quoted_path(path)?)).await?;
         use std::io::Read;
         let mut contents = Vec::new();
         std::fs::File::open(destination).map_err(|error| error.to_string())?
@@ -217,7 +242,8 @@ impl Operation<'_> {
         if contents.len() as u64 > TEXT_LIMIT || contents.contains(&0) {
             return Err("select a UTF-8 text file no larger than 1 MiB".to_string());
         }
-        String::from_utf8(contents).map_err(|_| "remote file is not UTF-8".to_string())
+        let contents = String::from_utf8(contents).map_err(|_| "remote file is not UTF-8".to_string())?;
+        Ok((contents, entry.permissions))
     }
 }
 
@@ -227,6 +253,8 @@ pub struct RemoteEntry {
     directory: bool,
     #[serde(skip)]
     size: u64,
+    #[serde(skip)]
+    permissions: u32,
 }
 
 fn parse_entry(mut line: &str) -> Option<RemoteEntry> {
@@ -235,17 +263,30 @@ fn parse_entry(mut line: &str) -> Option<RemoteEntry> {
         b'-' => false,
         _ => return None,
     };
-    let size = line.split_whitespace().nth(4)?.parse().ok()?;
-    // Eight whitespace-separated fields precede the filename in OpenSSH's
-    // numeric long listing. The filename itself may contain spaces.
-    for _ in 0..8 {
+    let mut fields = line.split_whitespace();
+    let mut permissions = 0;
+    let modes = fields.next()?.as_bytes().get(1..10)?;
+    for (bit, expected) in modes.iter().copied().zip(*b"rwxrwxrwx") {
+        permissions <<= 1;
+        permissions |= match (bit, expected) {
+            (b'-', _) | (b'S' | b'T', b'x') => 0,
+            (b's' | b't', b'x') => 1,
+            _ if bit == expected => 1,
+            _ => return None,
+        };
+    }
+    let size = fields.nth(3)?.parse().ok()?;
+    // OpenSSH prints one separator after the time/year. Keep spaces that
+    // actually belong to the filename.
+    for _ in 0..7 {
         let end = line.find(char::is_whitespace)?;
         line = line[end..].trim_start();
     }
+    let (_, line) = line.split_once(' ')?;
     if line.is_empty() || matches!(line, "." | "..") || line.contains('/') || quoted_path(&format!("/{line}")).is_err() {
         return None;
     }
-    Some(RemoteEntry { name: line.to_owned(), directory, size })
+    Some(RemoteEntry { name: line.to_owned(), directory, size, permissions })
 }
 
 #[tauri::command]
@@ -274,7 +315,8 @@ pub async fn builtin_ssh_read(
     let mut operation = state.start(&app)?;
     confirm_alias(&alias)?;
     let temp = tempfile::tempdir().map_err(|error| error.to_string())?;
-    operation.download(&alias, &path, &temp.path().join("text")).await
+    let local = tempfile::NamedTempFile::new_in(temp.path()).map_err(|error| error.to_string())?;
+    operation.download(&alias, &path, local.path()).await.map(|(contents, _)| contents)
 }
 
 #[tauri::command]
@@ -289,26 +331,28 @@ pub async fn builtin_ssh_save(
 ) -> Result<(), String> {
     let mut operation = state.start(&app)?;
     confirm_alias(&alias)?;
-    if contents.len() as u64 > TEXT_LIMIT || contents.contains('\0') {
+    if contents.len() as u64 > TEXT_LIMIT || original.len() as u64 > TEXT_LIMIT || contents.contains('\0') {
         return Err("select a UTF-8 text file no larger than 1 MiB".to_string());
     }
     let temp = tempfile::tempdir().map_err(|error| error.to_string())?;
-    let local_path = temp.path().join("text");
-    if operation.download(&alias, &path, &local_path).await? != original {
+    let local_file = tempfile::NamedTempFile::new_in(temp.path()).map_err(|error| error.to_string())?;
+    let local_path = local_file.path();
+    let (previous, permissions) = operation.download(&alias, &path, local_path).await?;
+    if previous != original {
         return Err("the remote file changed; reopen it before saving".to_string());
     }
-    let permissions = std::fs::metadata(&local_path).map_err(|error| error.to_string())?.permissions();
-    std::fs::set_permissions(&local_path, std::fs::Permissions::from_mode(permissions.mode() & 0o777))
-        .map_err(|error| error.to_string())?;
-    std::fs::write(&local_path, contents).map_err(|error| error.to_string())?;
+    std::fs::write(local_path, contents).map_err(|error| error.to_string())?;
 
     let (directory, _) = path.rsplit_once('/').ok_or("expected an absolute remote path")?;
     let staging = quoted_path(&format!("{directory}/.sidex-{}.tmp", uuid::Uuid::new_v4()))?;
     let local = quoted_path(local_path.to_str().ok_or("temporary path is not UTF-8")?)?;
     let target = quoted_path(&path)?;
-    // OpenSSH uses posix-rename where available. A server that cannot replace
-    // the file with rename may reject the save. Never remove the original.
-    operation.batch(&alias, &format!("@put -pf {local} {staging}\n@rename {staging} {target}\n")).await?;
+    // Restore ordinary permissions only on the completed remote staging file.
+    // OpenSSH uses posix-rename when available. A server may reject replacement.
+    let batch = format!(
+        "@put -f {local} {staging}\n@chmod {permissions:o} {staging}\n@rename {staging} {target}\n"
+    );
+    operation.batch(&alias, &batch).await?;
     Ok(())
 }
 
@@ -339,7 +383,31 @@ mod tests {
         let file = parse_entry("-rw-r--r--  1 501 20 41 Dec 13 10:20 new post.md").unwrap();
         assert_eq!(file.name, "new post.md");
         assert!(!file.directory);
+        assert_eq!(file.permissions, 0o644);
+        let file = parse_entry("-rwxr-sr--  1 501 20 41 Dec 13 10:20  draft.md").unwrap();
+        assert_eq!(file.name, " draft.md");
+        assert_eq!(file.permissions, 0o754);
         assert!(parse_entry("drwx------  1 501 20 0 Dec 13 2025 drafts").unwrap().directory);
         assert!(parse_entry("lrwxr-xr-x  1 501 20 0 Dec 13 2025 link").is_none());
+    }
+
+    #[tokio::test]
+    async fn terminating_the_owned_group_leaves_an_unrelated_process_running() {
+        let sleeper = || {
+            tokio::process::Command::new("/bin/sleep")
+                .arg("15")
+                .process_group(0)
+                .kill_on_drop(true)
+                .spawn()
+                .unwrap()
+        };
+        let mut owned = SftpChild(sleeper());
+        let mut unrelated = sleeper();
+        owned.terminate();
+        let status = tokio::time::timeout(Duration::from_secs(3), owned.0.wait())
+            .await.unwrap().unwrap();
+        assert!(!status.success());
+        assert!(unrelated.try_wait().unwrap().is_none());
+        unrelated.kill().await.unwrap();
     }
 }

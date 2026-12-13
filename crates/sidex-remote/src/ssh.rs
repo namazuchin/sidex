@@ -4,7 +4,6 @@
 
 use std::collections::HashMap;
 use std::fmt::Write;
-use std::io::BufRead;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -331,48 +330,36 @@ pub enum KnownHostStatus {
 pub fn check_known_host(
     hostname: &str,
     port: u16,
-    _server_key: &key::PublicKey,
+    server_key: &key::PublicKey,
 ) -> KnownHostStatus {
-    let path = match dirs::home_dir() {
-        Some(h) => h.join(".ssh/known_hosts"),
-        None => {
-            return KnownHostStatus::Unknown {
-                fingerprint: "unknown".into(),
-            }
-        }
+    let Some(home) = dirs::home_dir() else {
+        return KnownHostStatus::Unknown { fingerprint: server_key.fingerprint() };
     };
+    check_known_host_in(&home.join(".ssh/known_hosts"), hostname, port, server_key)
+}
 
-    let target = if port == 22 {
-        hostname.to_string()
-    } else {
-        format!("[{hostname}]:{port}")
+fn check_known_host_in(
+    path: &Path,
+    hostname: &str,
+    port: u16,
+    server_key: &key::PublicKey,
+) -> KnownHostStatus {
+    let unknown = || KnownHostStatus::Unknown { fingerprint: server_key.fingerprint() };
+    let Ok(recorded) = russh_keys::known_hosts::known_host_keys_path(hostname, port, path) else {
+        return unknown();
     };
-
-    let fp = "SHA256:<key>".to_string();
-
-    let Ok(file) = std::fs::File::open(&path) else {
-        return KnownHostStatus::Unknown { fingerprint: fp };
-    };
-
-    for line in std::io::BufReader::new(file).lines().map_while(Result::ok) {
-        let line = line.trim().to_string();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let parts: Vec<&str> = line.splitn(3, ' ').collect();
-        if parts.len() < 3 {
-            continue;
-        }
-        let hosts = parts[0];
-        if hosts
-            .split(',')
-            .any(|h| h.trim() == target || h.trim() == hostname)
-        {
-            return KnownHostStatus::Trusted;
-        }
+    if let Some((_, previous)) = recorded.iter().find(|(_, key)| {
+        key.name() == server_key.name() && key != server_key
+    }) {
+        return KnownHostStatus::Changed {
+            old_fingerprint: previous.fingerprint(),
+            new_fingerprint: server_key.fingerprint(),
+        };
     }
-
-    KnownHostStatus::Unknown { fingerprint: fp }
+    if recorded.iter().any(|(_, key)| key == server_key) {
+        return KnownHostStatus::Trusted;
+    }
+    unknown()
 }
 
 // ---------------------------------------------------------------------------
@@ -1044,11 +1031,16 @@ Host *.example.com
     }
 
     #[test]
-    fn known_host_unknown() {
-        let fake_key =
-            key::PublicKey::Ed25519(russh_keys::key::ed25519::PublicKey::from_bytes(&[0u8; 32]));
-        let status = check_known_host("nonexistent.test", 22, &fake_key);
-        matches!(status, KnownHostStatus::Unknown { .. });
+    fn known_host_checks_the_key_in_a_fixture_file() {
+        // Public examples from the russh-keys 0.46.0 docs and tests.
+        const PUBLIC: &str = "AAAAC3NzaC1lZDI1NTE5AAAAIJdD7y3aLq454yWBdwLWbieU1ebz9/cu7/QEXn9OIeZJ";
+        const OTHER: &str = "AAAAC3NzaC1lZDI1NTE5AAAAILagOJFgwaMNhBWQINinKOXmqS4Gh5NgxgriXwdOoINJ";
+        let key = russh_keys::parse_public_key_base64(PUBLIC).unwrap();
+        let other = russh_keys::parse_public_key_base64(OTHER).unwrap();
+        let hosts = write_config(&format!("example.test ssh-ed25519 {PUBLIC}\n"));
+        assert_eq!(check_known_host_in(hosts.path(), "example.test", 22, &key), KnownHostStatus::Trusted);
+        assert!(matches!(check_known_host_in(hosts.path(), "example.test", 22, &other), KnownHostStatus::Changed { .. }));
+        assert!(matches!(check_known_host_in(hosts.path(), "nonexistent.test", 22, &key), KnownHostStatus::Unknown { .. }));
     }
 
     #[tokio::test]

@@ -73,5 +73,5 @@ jobs:
       - name: Run app tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml --target aarch64-apple-darwin
 
-      - name: Verify SSH rejects before opening transport
-        run: cargo test --locked --target aarch64-apple-darwin -p sidex-remote ssh_connect_is_disabled_before_opening_transport
+      - name: Test SSH fixtures and rejection before opening transport
+        run: cargo test --locked --target aarch64-apple-darwin -p sidex-remote --lib ssh::tests

@@ -18,7 +18,8 @@ const drafts = new WeakMap<ITextModel, RemoteDraft>();
 function remoteOperation(config: IConfigurationService, invoke: typeof import('@tauri-apps/api/core').invoke) {
 	const cancellation = new CancellationTokenSource();
 	const listener = config.onDidChangeConfiguration(event => {
-		if (event.affectsConfiguration(BuiltinFeature.ssh) && !isBuiltinFeatureEnabled(config, BuiltinFeature.ssh)) {
+		if (!cancellation.token.isCancellationRequested &&
+			event.affectsConfiguration(BuiltinFeature.ssh) && !isBuiltinFeatureEnabled(config, BuiltinFeature.ssh)) {
 			cancellation.cancel();
 			void invoke('builtin_ssh_cancel').catch(() => {});
 		}
@@ -41,7 +42,13 @@ export async function browseRemote(
 	models: IModelService,
 	notifications: INotificationService
 ): Promise<void> {
+	if (!isBuiltinFeatureEnabled(config, BuiltinFeature.ssh)) {
+		return;
+	}
 	const { invoke } = await import('@tauri-apps/api/core');
+	if (!isBuiltinFeatureEnabled(config, BuiltinFeature.ssh)) {
+		return;
+	}
 	const operation = remoteOperation(config, invoke);
 	try {
 		if (!operation.active()) {
@@ -99,6 +106,9 @@ export async function saveRemote(
 	editor: ICodeEditorService,
 	notifications: INotificationService
 ): Promise<void> {
+	if (!isBuiltinFeatureEnabled(config, BuiltinFeature.ssh)) {
+		return;
+	}
 	const model = editor.getActiveCodeEditor()?.getModel();
 	const draft = model && drafts.get(model);
 	if (!model || !draft) {
@@ -106,6 +116,9 @@ export async function saveRemote(
 		return;
 	}
 	const { invoke } = await import('@tauri-apps/api/core');
+	if (!isBuiltinFeatureEnabled(config, BuiltinFeature.ssh)) {
+		return;
+	}
 	const operation = remoteOperation(config, invoke);
 	try {
 		if (!operation.active() || model.isDisposed()) {

@@ -24,13 +24,31 @@ pub(crate) fn require_user_feature(app: &tauri::AppHandle, key: &str) -> Result<
     let path = super::os::resolve_user_data_dir(app)?.join("User").join("settings.json");
     let enabled = std::fs::read_to_string(path)
         .ok()
-        .and_then(|text| parse_jsonc(&text).ok())
-        .and_then(|settings| settings.get(key).and_then(Value::as_bool));
-    if enabled == Some(true) {
+        .is_some_and(|text| user_feature_enabled(&text, key));
+    if enabled {
         Ok(())
     } else {
         Err("built-in feature is disabled in user settings".to_string())
     }
+}
+
+fn user_feature_enabled(text: &str, key: &str) -> bool {
+    parse_jsonc(text)
+        .ok()
+        .and_then(|settings| settings.get(key).and_then(Value::as_bool))
+        == Some(true)
+}
+
+#[cfg(test)]
+#[test]
+fn builtin_ssh_requires_a_literal_true_in_user_settings() {
+    const KEY: &str = "sidex.features.remoteSsh";
+    assert!(!user_feature_enabled("{}", KEY));
+    assert!(!user_feature_enabled(r#"{"sidex.features.remoteSsh": false}"#, KEY));
+    assert!(!user_feature_enabled(r#"{"sidex.features.remoteSsh": "true"}"#, KEY));
+    assert!(!user_feature_enabled(r#"{"settings": {"sidex.features.remoteSsh": true}}"#, KEY));
+    assert!(!user_feature_enabled(r#"{"sidex.features.remoteSsh": true"#, KEY));
+    assert!(user_feature_enabled(r#"{"sidex.features.remoteSsh": true}"#, KEY));
 }
 
 pub struct SettingsStore {

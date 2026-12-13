@@ -36,12 +36,77 @@ const { NullLogService } = await import('../src/vs/platform/log/common/log.js');
 const { Registry } = await import('../src/vs/platform/registry/common/platform.js');
 const { getResourceToLoad, loadLocalResource, WebviewResourceResponse } = await import('../src/vs/workbench/contrib/webview/browser/resourceLoading.js');
 const { BuiltinFeature, isBuiltinFeatureEnabled } = await import('../src/vs/workbench/contrib/builtinFeatures/browser/builtinFeatures.js');
+const { browseRemote } = await import('../src/vs/workbench/contrib/builtinFeatures/browser/remoteSsh.js');
 const { editMarkdown, markdownToc } = await import('../src/vs/workbench/contrib/builtinFeatures/browser/markdownEditing.js');
 const { Selection } = await import('../src/vs/editor/common/core/selection.js');
 const { Marked } = await import('../src/vs/base/common/marked/marked.js');
 const { markedGfmHeadingIdPlugin } = await import('../src/vs/workbench/contrib/markdown/browser/markedGfmHeadingIdPlugin.js');
 
 const log = new NullLogService();
+
+test('turning off Remote SSH cancels a pending request and releases its settings listener', { timeout: 3000 }, async () => {
+	const savedWindow = globalThis.window;
+	const listeners = new Set();
+	const commands = [];
+	const editorActions = [];
+	let enabled = false;
+	let finishList;
+	let subscribed = 0;
+	let startList;
+	const listing = new Promise(resolve => { startList = resolve; });
+	const config = {
+		inspect: () => ({ userLocalValue: enabled }),
+		onDidChangeConfiguration: listener => {
+			subscribed++;
+			listeners.add(listener);
+			return { dispose: () => listeners.delete(listener) };
+		}
+	};
+	const quickInput = {
+		pick: async items => items[0],
+		input: async () => '/drafts'
+	};
+	globalThis.window = { __TAURI_INTERNALS__: {
+		invoke: async command => {
+			commands.push(command);
+			if (command === 'builtin_ssh_aliases') {
+				return ['drafts'];
+			}
+			if (command === 'builtin_ssh_list') {
+				return new Promise(resolve => {
+					finishList = resolve;
+					startList();
+				});
+			}
+			if (command === 'builtin_ssh_cancel') {
+				finishList([{ name: 'article.md', directory: false }]);
+				return;
+			}
+			assert.fail(`Unexpected command: ${command}`);
+		}
+	} };
+	try {
+		const unexpected = () => editorActions.push('unexpected action');
+		const browse = () => browseRemote(config, quickInput, { openEditor: unexpected }, {}, { error: unexpected });
+		await browse();
+		assert.equal(subscribed, 0);
+		assert.deepEqual(commands, []);
+		enabled = true;
+		const pending = browse();
+		await listing;
+		assert.equal(listeners.size, 1);
+		enabled = false;
+		for (const listener of listeners) {
+			listener({ affectsConfiguration: key => key === BuiltinFeature.ssh });
+		}
+		await pending;
+		assert.deepEqual(commands, ['builtin_ssh_aliases', 'builtin_ssh_list', 'builtin_ssh_cancel']);
+		assert.deepEqual(editorActions, []);
+		assert.equal(listeners.size, 0);
+	} finally {
+		globalThis.window = savedWindow;
+	}
+});
 
 test('Restricted Mode preserves registered editor preferences and filters restricted preferences', () => {
 	const registry = Registry.as(Extensions.Configuration);
